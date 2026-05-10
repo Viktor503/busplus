@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>BusPlus — Menetrend & Késésmérő</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a href="/" id="brand-home-link" class="brand">BusPlus</a>
+      <nav class="nav">
+        <button id="nav-home" class="nav-btn active">Főoldal</button>
+        <button id="nav-admin" class="nav-btn">Admin panel</button>
+        <button id="nav-login" class="nav-btn">Bejelentkezés</button>
+      </nav>
+    </header>
+
+    <main class="container">
+      <section id="view-home" class="view active">
+        <h1>Menetrend böngésző</h1>
+        <div class="cards" id="routes-list"></div>
+        <div class="home-actions">
+          <button id="open-tables" class="cta-btn" disabled>
+            Táblázatok megnyitása
+          </button>
+        </div>
+      </section>
+
+      <section id="view-tables" class="view hidden">
+        <h1>Menetrend táblázatok</h1>
+        <div id="route-panel" class="panel hidden">
+          <h2 id="route-title">Járat</h2>
+          <div class="selectors">
+            <label>
+              Járat:
+              <select id="route-select"></select>
+            </label>
+            <label>
+              Irány:
+              <select id="direction-select"></select>
+            </label>
+            <label>
+              Megálló:
+              <select id="stop-select"></select>
+            </label>
+          </div>
+          <div id="schedule-area"></div>
+
+          <!-- Route Delay Statistics -->
+          <div id="route-stats-section" class="stats-section hidden">
+            <h3>Járat késésstatisztikái</h3>
+            <div id="route-stats-container"></div>
+            <canvas id="route-delay-histogram"></canvas>
+          </div>
+
+          <!-- Stop Delay Statistics -->
+          <div id="stop-stats-section" class="stats-section hidden">
+            <h3>Megálló késésstatisztikái</h3>
+            <div id="stop-stats-container"></div>
+            <canvas id="stop-delay-histogram"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-admin" class="view hidden">
+        <h1>Admin panel</h1>
+        <div class="admin-tabs">
+          <button data-tab="routes" class="tab active">Járatok</button>
+          <button data-tab="stops" class="tab">Megállók</button>
+          <button data-tab="agencies" class="tab">Agencyk</button>
+        </div>
+        <div id="admin-content"></div>
+      </section>
+    </main>
+
+    <!-- Login/Register Modal -->
+    <div id="auth-modal" class="modal hidden">
+      <div class="modal-content">
+        <h2 id="auth-title">Bejelentkezés</h2>
+        <form id="auth-form">
+          <label
+            >Email
+            <input type="email" id="email" required />
+          </label>
+          <label
+            >Jelszó
+            <input type="password" id="password" required />
+          </label>
+          <div class="modal-actions">
+            <button type="submit" id="auth-submit">Bejelentkezés</button>
+            <button type="button" id="switch-register">Regisztráció</button>
+            <button type="button" id="close-auth">Mégse</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
