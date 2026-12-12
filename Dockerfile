@@ -2,7 +2,7 @@
 # BusPlus API image. Dependencies come from uv.lock (--frozen), so every build
 # installs exactly the versions that CI tested.
 
-FROM ghcr.io/astral-sh/uv:0.11.25 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
 
 FROM python:3.12-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
