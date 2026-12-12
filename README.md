@@ -15,7 +15,25 @@ A projekt gyökerében:
 uv sync
 ```
 
-## 2) Backend indítása
+## 2) Adatbázis indítása és GTFS adatok betöltése
+
+A backend a `.env`-ben megadott Postgres adatbázist használja. Indítsd el:
+
+```bash
+docker compose up -d db
+```
+
+Majd töltsd be a szegedi GTFS menetrendet (`backend/scripts/google_transit(1).zip`).
+Ez létrehozza a táblákat is:
+
+```bash
+python -m backend.scripts.zip_to_db           # első betöltés
+python -m backend.scripts.zip_to_db --reset   # újratöltés (törli a GTFS táblákat és a késésjelzéseket)
+```
+
+Admin felhasználó létrehozása: `python scripts/create_admin_user.py`
+
+## 3) Backend indítása
 
 A projekt gyökerében:
 
@@ -33,7 +51,7 @@ Megjegyzés:
 
 - Ha a `uv run fastapi dev` nálad lassú vagy néha elakad, a fenti `uvicorn` indítás megbízhatóbb.
 
-## 3) Frontend indítása
+## 4) Frontend indítása
 
 Új terminálban:
 

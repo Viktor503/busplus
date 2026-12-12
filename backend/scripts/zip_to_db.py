@@ -1,59 +1,127 @@
-import math
+"""
+Load a GTFS zip into the database.
 
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
-import os
-import zipfile
-from pathlib import Path
-from pandas import read_csv
-from ..db.models import *
+Usage (from the project root):
+    python -m backend.scripts.zip_to_db                 # load default zip
+    python -m backend.scripts.zip_to_db path/to/gtfs.zip
+    python -m backend.scripts.zip_to_db --reset         # wipe GTFS tables first
+
+Tables are created if missing. DB URL comes from DB_URL / .env (see
+backend.app.dependencies.Settings).
+"""
+
 import asyncio
+import csv
+import io
+import sys
+import zipfile
 from datetime import date
+from pathlib import Path
 
-FILENAME_TO_MODEL = {
-    "agency": Agency,
-    "calendar": Calendar,
-    "calendar_dates": CalendarDate,
-    "routes": Route,
-    "shapes": Shape,
-    "stop_times": StopTime,
-    "stops": Stop,
-    "trips": Trip,
-}
+from sqlalchemy import Date, Float, Integer, func, insert, select, text
+from sqlalchemy.ext.asyncio import create_async_engine
 
-async def upload_zip_to_db(zip_file_path: str, db_url: str):
-    print("Unzipping zip")
-    # unzip files to temporary directory
-    with zipfile.ZipFile(zip_file_path, 'r') as zip_ref:
-        os.makedirs("temp_unzip", exist_ok=True)
-        zip_ref.extractall("temp_unzip")
+from ..app.db.models import (
+    Agency,
+    Base,
+    Calendar,
+    CalendarDate,
+    Route,
+    Shape,
+    Stop,
+    StopTime,
+    Trip,
+)
+from ..app.dependencies import settings
 
-    print("Uploading to database")
-    # create async engine and session
-    engine = create_async_engine(db_url, echo=True)
-    async_session = async_sessionmaker(engine, expire_on_commit=False)
+DEFAULT_ZIP = Path(__file__).parent / "google_transit(1).zip"
 
-    async with async_session() as session:
-        for file in Path("temp_unzip").glob("*.txt"):
-            print(f"Processing file: {file.name}")
-            with open(file, 'r') as f:
-                reader = read_csv(f).to_dict(orient='records')
-                for row in reader:
-                    for key in row:
-                        if isinstance(row[key], float) and math.isnan(row[key]):
-                            row[key] = None
-                        if ("_date" in key or key == "date") and len(str(row[key])) == 8:
-                            row[key] = date(int(str(row[key])[:4]), int(str(row[key])[4:6]), int(str(row[key])[6:]))
-                        if "_id" in key:
-                            row[key] = str(row[key])
+# Load order matters because of foreign keys.
+LOAD_ORDER = [
+    ("agency.txt", Agency),
+    ("calendar.txt", Calendar),
+    ("calendar_dates.txt", CalendarDate),
+    ("routes.txt", Route),
+    ("stops.txt", Stop),
+    ("trips.txt", Trip),
+    ("stop_times.txt", StopTime),
+    ("shapes.txt", Shape),
+]
 
-                    session.add(FILENAME_TO_MODEL[file.stem](**row))
-        await session.commit()
+CHUNK = 5000
 
-    # remove temporary directory
-    for file in Path("temp_unzip").glob("*"):
-        file.unlink()
-    os.rmdir("temp_unzip")
-                    
+
+def _converter(col_type):
+    if isinstance(col_type, Integer):
+        return lambda v: int(float(v))
+    if isinstance(col_type, Float):
+        return float
+    if isinstance(col_type, Date):
+        return lambda v: date(int(v[:4]), int(v[4:6]), int(v[6:8]))
+    return str
+
+
+def _rows(raw: bytes, model):
+    columns = {c.name: _converter(c.type) for c in model.__table__.columns}
+    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    unknown = set(reader.fieldnames or []) - set(columns)
+    if unknown:
+        print(f"  ignoring columns not in model: {sorted(unknown)}")
+    for record in reader:
+        row = {}
+        for key, value in record.items():
+            if key not in columns:
+                continue
+            value = (value or "").strip()
+            row[key] = columns[key](value) if value != "" else None
+        yield row
+
+
+async def load(zip_path: Path, reset: bool):
+    engine = create_async_engine(settings.db_url)
+    print(f"Database: {engine.url.render_as_string(hide_password=True)}")
+    print(f"GTFS zip: {zip_path}")
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async with engine.begin() as conn:
+        existing = (await conn.execute(select(func.count()).select_from(Route))).scalar()
+        if existing and not reset:
+            print(f"routes already has {existing} rows; use --reset to reload. Nothing done.")
+            await engine.dispose()
+            return
+        if reset:
+            tables = ", ".join(m.__tablename__ for _, m in LOAD_ORDER)
+            print(f"Truncating: {tables} (and dependent delay reports)")
+            await conn.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+    with zipfile.ZipFile(zip_path) as zf:
+        names = set(zf.namelist())
+        for filename, model in LOAD_ORDER:
+            if filename not in names:
+                print(f"{filename}: not in zip, skipped")
+                continue
+            batch, total = [], 0
+            async with engine.begin() as conn:
+                for row in _rows(zf.read(filename), model):
+                    batch.append(row)
+                    if len(batch) >= CHUNK:
+                        await conn.execute(insert(model), batch)
+                        total += len(batch)
+                        batch = []
+                if batch:
+                    await conn.execute(insert(model), batch)
+                    total += len(batch)
+            print(f"{filename}: {total} rows")
+        extra = names - {f for f, _ in LOAD_ORDER}
+        if extra:
+            print(f"Not loaded (no model mapping): {sorted(extra)}")
+
+    await engine.dispose()
+    print("Done.")
+
+
 if __name__ == "__main__":
-    asyncio.run(upload_zip_to_db("backend/scripts/google_transit(1).zip", os.getenv("DB_URL")))
+    args = [a for a in sys.argv[1:] if a != "--reset"]
+    asyncio.run(load(Path(args[0]) if args else DEFAULT_ZIP, "--reset" in sys.argv))
