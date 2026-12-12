@@ -31,7 +31,7 @@ patches:
 images:
   - name: busplus-api
     newName: ghcr.io/viktor503/busplus-api
-    newTag: sha-f90d904
+    newTag: sha-278ebfb
   - name: busplus-web
     newName: ghcr.io/viktor503/busplus-web
-    newTag: sha-f90d904
+    newTag: sha-278ebfb
