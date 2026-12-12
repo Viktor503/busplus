@@ -46,6 +46,7 @@ A "talált" oszlop azt mutatja, *melyik ellenőrzés* fogta meg. Ez a lényeg: �
 | 11 | A Kustomize nem kezeli megbízhatóan a YAML merge-kulcsot (`<<:`), amivel a mentési job duplikációt kerülte volna el | **ebben a munkamenetben** generált manifest | átnézés + `kubectl kustomize` render | explicit YAML |
 | 12 | A deploy előtti mentés eredetileg `PreSync` hook volt: első telepítéskor a PVC még nem létezik, a job örökre várt volna | **ebben a munkamenetben** generált manifest | átnézés (az Argo CD fázisok sorrendje) | `Sync` hook a -1-es wave-ben, a PVC és a DB a -2-esben |
 | 13 | Leállt adatbázis mellett a kérések az asyncpg alapértelmezett 60 s-os kapcsolódási timeoutjáig lógtak, a felhasználó nem kapott választ | **ebben a munkamenetben** generált session-kód | a riasztás-próba terheléses kimenete (70 kliens-timeout) | `connect_args={"timeout": 3}`, `pool_timeout=5` → 3 s alatt hiba (`db-outage-fail-fast.txt`) |
+| 14 | Túl rövid jelszónál a 422-es válasz (FastAPI alapértelmezés) visszaküldte a beírt jelszót (`"input": …`), a frontend pedig ezt a nyers JSON-t egy popupban kiírta | korábbi kód (frontend: AI-generált) | **kézi teszt a böngészőben** (felhasználói visszajelzés) | saját 422-kezelő `input` nélkül, a frontend magyar szöveget mutat az űrlapon belül; regressziós teszt, ami a régi kóddal elbukik (`test_too_short_password_is_a_validation_error_without_echoing_it`) |
 
 A 6–13. hibák azt mutatják, hogy a mostani munkamenet AI-kimenete is hibás volt több ponton. Ezek csak azért
 nem kerültek be, mert minden lépést futtatással ellenőriztem.

@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -33,6 +34,17 @@ app.include_router(users.router)
 app.include_router(bus_management.router)
 app.include_router(late.router)
 app.include_router(admin_router.router, prefix="/admin", tags=["admin"])
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, exc: RequestValidationError):
+    """Like FastAPI's default 422, minus the submitted values: the default
+    echoes `input` back, which for /register means the user's password."""
+    errors = [
+        {"loc": list(e.get("loc", ())), "msg": e.get("msg", ""), "type": e.get("type", "")}
+        for e in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 @app.exception_handler(IntegrityError)

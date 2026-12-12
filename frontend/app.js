@@ -53,12 +53,33 @@ async function api(path, options = {}) {
     let detail = `HTTP ${res.status}`;
     try {
       const body = await res.json();
-      if (body.detail) detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      if (body.detail) detail = typeof body.detail === "string" ? body.detail : describeValidation(body.detail);
     } catch (_) {}
     throw new Error(detail);
   }
   return res.status === 204 ? null : res.json();
 }
+
+// Turn a 422 detail list into readable Hungarian text. Never print the raw
+// list: it may contain what the user typed (e.g. a password).
+const FIELD_NAMES = { email: "E-mail", password: "Jelszó" };
+function describeValidation(errors) {
+  if (!Array.isArray(errors)) return "Érvénytelen adat.";
+  return errors
+    .map((e) => {
+      const field = Array.isArray(e.loc) ? e.loc[e.loc.length - 1] : "";
+      if (field === "password" && e.type === "string_too_short") return "A jelszó legalább 6 karakter legyen.";
+      if (field === "password" && e.type === "string_too_long") return "A jelszó legfeljebb 128 karakter lehet.";
+      if (field === "email" && e.type === "string_too_short") return "Az e-mail cím túl rövid.";
+      return `${FIELD_NAMES[field] || field || "Mező"}: érvénytelen érték.`;
+    })
+    .join(" ");
+}
+
+const AUTH_MESSAGES = {
+  "Email already registered": "Ezzel az e-mail címmel már regisztráltak.",
+  "Invalid email or password": "Hibás e-mail cím vagy jelszó.",
+};
 
 function el(tag, props = {}, children = []) {
   const node = Object.assign(document.createElement(tag), props);
@@ -434,6 +455,8 @@ $("switch-register").onclick = () => {
   $("switch-register").textContent = registering ? "Van fiókom" : "Regisztráció";
 };
 
+const authError = $("auth-error");
+
 authForm.onsubmit = async (e) => {
   e.preventDefault();
   const email = $("email").value.trim();
@@ -449,9 +472,14 @@ authForm.onsubmit = async (e) => {
     localStorage.setItem("bp_user", JSON.stringify(currentUser));
     authModal.classList.add("hidden");
     authForm.reset();
+    authError.classList.add("hidden");
     updateAuthState();
   } catch (err) {
-    alert(`${registering ? "Regisztráció" : "Bejelentkezés"} hiba: ${err.message}`);
+    authError.textContent = `${registering ? "Regisztráció" : "Bejelentkezés"} sikertelen: ${
+      AUTH_MESSAGES[err.message] || err.message
+    }`;
+    authError.classList.remove("hidden");
+    $("password").value = "";
   }
 };
 

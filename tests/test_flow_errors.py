@@ -49,9 +49,13 @@ async def test_duplicate_registration(client):
     assert r.json()["detail"] == "Email already registered"
 
 
-async def test_too_short_password_is_a_validation_error(client):
-    r = await client.post("/register", json={"email": "short@test.local", "password": "123"})
+async def test_too_short_password_is_a_validation_error_without_echoing_it(client):
+    r = await client.post("/register", json={"email": "short@test.local", "password": "s3cr"})
     assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"] == ["body", "password"]
+    assert r.json()["detail"][0]["type"] == "string_too_short"
+    # The submitted password must never come back in the response.
+    assert "s3cr" not in r.text
 
 
 async def test_unknown_references_are_404_not_500(client, user_token):

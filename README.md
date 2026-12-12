@@ -119,4 +119,4 @@ flowchart LR
 | IaC, konfigurációkezelés | `deploy/kind/`, `scripts/k8s/bootstrap.sh`, ConfigMapGenerator, 12-factor `config.py`; ADR-9 | – |
 | Metrikák, naplózás, dashboard, SLI/SLO | `backend/app/observability.py`, `deploy/monitoring/`; [observability.md](docs/observability.md) | [slo-report.md](docs/evidence/slo-report.md), [grafana-dashboard.png](docs/evidence/grafana-dashboard.png), [alerting-drill.txt](docs/evidence/alerting-drill.txt) |
 | Megbízhatóság, helyreállítás | mentés (CronJob + deploy előtt), restore szkriptek, PDB, probe-ok; [runbook.md](docs/runbook.md) | [backup-restore-drill.txt](docs/evidence/backup-restore-drill.txt), [failure-drill.txt](docs/evidence/failure-drill.txt) |
-| AI-munkafolyamat ellenőrzése | [ai-usage.md](docs/ai-usage.md) | 13 dokumentált, ellenőrzéssel talált hiba |
+| AI-munkafolyamat ellenőrzése | [ai-usage.md](docs/ai-usage.md) | 14 dokumentált, ellenőrzéssel talált hiba |

@@ -43,7 +43,7 @@ Smoke: `register`, `login`, `report a delay`, `report counted in aggregate`.
 | Meghamisított token | 401 | – | `test_tampered_token_is_refused` |
 | Rossz jelszó / nem létező fiók | 401 (nem árulja el, melyik) | – | `test_wrong_password_and_unknown_user` |
 | Már regisztrált e-mail | 400 | bejelentkezik | `test_duplicate_registration` |
-| Túl rövid jelszó | 422 | javítja | `test_too_short_password_is_a_validation_error` |
+| Túl rövid jelszó | 422, a beírt jelszó **nem** kerül a válaszba; a felület magyar üzenetet mutat | javítja | `test_too_short_password_is_a_validation_error_without_echoing_it` |
 | Nem létező járat/vonal/megálló | 404 (korábban 500 volt!) | javítja | `test_unknown_references_are_404_not_500` |
 | Ütköző adat (admin: létező ID) | 409 | – | `test_admin_stop_crud` |
 | Visszadátumozott jelzés prodban | 403 | – | `test_backdated_reports_can_be_disabled` |
