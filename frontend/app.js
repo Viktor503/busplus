@@ -1,768 +1,656 @@
-// Minimal frontend app for BusPlus — schedule browsing, delay reporting, admin
-(function () {
-  const API_BASE = "http://127.0.0.1:8000";
+// BusPlus frontend: schedule browsing, delay reporting, delay stats, admin.
+// All data comes from the backend; there is no offline/sample fallback.
+import { API_BASE, FEED_TZ } from "./lib/config.js";
+import { isTablesRoute, readPathTokens } from "./lib/routes.js";
 
-  const sampleRoutes = [
-    {
-      id: 1,
-      name: "5A",
-      from: "Központ",
-      to: "Városliget",
-      directions: ["Központ → Városliget", "Városliget → Központ"],
-      stops: ["Központ", "Főút", "Állomás", "Városliget"],
-    },
-    {
-      id: 2,
-      name: "12",
-      from: "Töltés",
-      to: "Déli pu.",
-      directions: ["Töltés → Déli pu.", "Déli pu. → Töltés"],
-      stops: ["Töltés", "Piac", "Déli pu."],
-    },
-    {
-      id: 3,
-      name: "7F",
-      from: "Rózsák tere",
-      to: "Repülőtér",
-      directions: ["Rózsák → Repülőtér", "Repülőtér → Rózsák"],
-      stops: ["Rózsák tere", "Kinizsi", "Repülőtér"],
-    },
-  ];
+// ---------- state ----------
+let currentUser = JSON.parse(localStorage.getItem("bp_user") || "null");
+let routes = []; // all routes from backend, sorted
+let selectedTokens = []; // route_short_name values selected on home
+let departures = []; // [{departure_time, route_id, trip_id, trip_headsign}]
+let stopDelays = []; // delay reports for the current stop today
+const charts = {};
 
-  // State
-  let currentUser = JSON.parse(localStorage.getItem("bp_user") || "null");
-  const delays = JSON.parse(localStorage.getItem("bp_delays") || "{}");
-  let selectedRouteKeys = [];
-  let selectedRouteIds = [];
-  let selectedRouteTokens = [];
-  let scheduledByRoute = new Map();
-  let availableRoutes = [];
+// legacy local-only fake delays from the old frontend
+localStorage.removeItem("bp_delays");
 
-  // Helper function to get auth headers
-  function getAuthHeaders() {
-    const token = localStorage.getItem("bp_token");
-    const headers = { "Content-Type": "application/json" };
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    return headers;
+// ---------- elements ----------
+const $ = (id) => document.getElementById(id);
+const routesList = $("routes-list");
+const openTablesBtn = $("open-tables");
+const routePanel = $("route-panel");
+const routeTitle = $("route-title");
+const routeSelect = $("route-select");
+const dirSelect = $("direction-select");
+const stopSelect = $("stop-select");
+const scheduleArea = $("schedule-area");
+const authModal = $("auth-modal");
+const authForm = $("auth-form");
+const navLogin = $("nav-login");
+const navAdmin = $("nav-admin");
+const navHome = $("nav-home");
+const adminContent = $("admin-content");
+
+const ROUTE_TYPES = { 0: "Villamos", 3: "Busz", 11: "Trolibusz", 109: "Vonat" };
+
+// ---------- helpers ----------
+function authHeaders() {
+  const headers = { "Content-Type": "application/json" };
+  const token = localStorage.getItem("bp_token");
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: { ...authHeaders(), ...(options.headers || {}) },
+  });
+  if (res.status === 401 && currentUser) {
+    logout(true);
   }
-
-  // Elements
-  const routesList = document.getElementById("routes-list");
-  const routePanel = document.getElementById("route-panel");
-  const routeTitle = document.getElementById("route-title");
-  const dirSelect = document.getElementById("direction-select");
-  const stopSelect = document.getElementById("stop-select");
-  const scheduleArea = document.getElementById("schedule-area");
-  const authModal = document.getElementById("auth-modal");
-  const authForm = document.getElementById("auth-form");
-  const navLogin = document.getElementById("nav-login");
-  const navAdmin = document.getElementById("nav-admin");
-  const navHome = document.getElementById("nav-home");
-  const viewAdmin = document.getElementById("view-admin");
-  const adminContent = document.getElementById("admin-content");
-
-  function getRouteId(route) {
-    return String(route?.route_id || route?.id || route?.name || "");
-  }
-
-  function getRouteToken(route) {
-    return String(route?.route_short_name || getRouteId(route));
-  }
-
-  function getRouteKey(route) {
-    return String(route?.__uiKey || getRouteId(route));
-  }
-
-  function syncSelectionMeta() {
-    // Derive stable IDs/tokens directly from the UI keys.
-    // `__uiKey` format is `id::token` so we can parse even if `availableRoutes`
-    // is not present or has been regenerated.
-    const ids = new Set();
-    const tokens = new Set();
-    selectedRouteKeys.forEach((k) => {
-      const parts = String(k).split("::");
-      if (parts[0]) ids.add(parts[0]);
-      if (parts[1]) tokens.add(parts[1]);
-    });
-    // Fallback: if no keys available but tokens were set (e.g. preselectFromPath),
-    // derive ids from availableRoutes matching tokens.
-    if (ids.size === 0 && selectedRouteTokens.length > 0) {
-      availableRoutes.forEach((r) => {
-        if (selectedRouteTokens.includes(getRouteToken(r))) {
-          ids.add(getRouteId(r));
-        }
-      });
-    }
-    selectedRouteIds = [...ids];
-    selectedRouteTokens = [...tokens];
-  }
-
-  function getSelectedRoutes() {
-    // Prefer filtering by UI keys when present (most direct), otherwise
-    // fall back to tokens/ids which are stable across data refreshes.
-    if (selectedRouteKeys.length > 0) {
-      return availableRoutes.filter((r) =>
-        selectedRouteKeys.includes(getRouteKey(r)),
-      );
-    }
-    if (selectedRouteTokens.length > 0 || selectedRouteIds.length > 0) {
-      return availableRoutes.filter((r) => {
-        const id = getRouteId(r);
-        const token = getRouteToken(r);
-        return (
-          selectedRouteIds.includes(id) || selectedRouteTokens.includes(token)
-        );
-      });
-    }
-    return [];
-  }
-
-  function updatePathFromSelection() {
-    if (selectedRouteTokens.length === 0) {
-      history.replaceState({}, "", "/");
-      return;
-    }
-    const path = `/${selectedRouteTokens.map(encodeURIComponent).join(",")}`;
-    history.replaceState({}, "", path);
-  }
-
-  function readPathTokens() {
-    const raw = decodeURIComponent(window.location.pathname || "/");
-    const segment = raw.replace(/^\/+/, "").trim();
-    if (!segment) return [];
-    return segment
-      .split(",")
-      .map((v) => v.trim())
-      .filter(Boolean);
-  }
-
-  function preselectFromPath() {
-    const tokens = readPathTokens();
-    if (tokens.length === 0) return false;
-    const matched = [];
-    availableRoutes.forEach((route) => {
-      const token = getRouteToken(route);
-      // Only match by route_short_name token, not by ID to avoid duplicate selection
-      if (tokens.includes(token)) {
-        matched.push(route);
-      }
-    });
-    if (matched.length === 0) return false;
-    selectedRouteKeys = matched.map((r) => getRouteKey(r));
-    syncSelectionMeta();
-    return true;
-  }
-
-  function renderRoutes() {
-    routesList.innerHTML = "";
-    // Try backend first
-    fetch(`${API_BASE}/bus-management/`)
-      .then((r) => {
-        if (!r.ok) throw new Error("no routes");
-        return r.json();
-      })
-      .then((data) => {
-        availableRoutes = (Array.isArray(data) ? data : []).map((route) => ({
-          ...route,
-          __uiKey: `${getRouteId(route)}::${getRouteToken(route)}`,
-        }));
-        // sort available routes by route_short_name
-        availableRoutes.sort((a, b) => {
-          const aToken = getRouteToken(a).toLowerCase();
-          const bToken = getRouteToken(b).toLowerCase();
-          if (aToken < bToken) return -1;
-          if (aToken > bToken) return 1;
-          return 0;
-        });
-        if (selectedRouteKeys.length === 0) preselectFromPath();
-        // data likely array of route objects
-        availableRoutes.forEach((rt) => {
-          const title =
-            rt.route_short_name ||
-            rt.route_long_name ||
-            rt.route_id ||
-            rt.name ||
-            "Járat";
-          const subtitle = rt.route_long_name || "";
-          const c = document.createElement("div");
-          const id = getRouteId(rt);
-          const key = getRouteKey(rt);
-          c.className = "card";
-          if (selectedRouteKeys.includes(key)) c.classList.add("selected");
-          c.innerHTML = `<h3>${title}</h3><p>${subtitle}</p>`;
-          c.onclick = () => toggleRouteSelection(rt);
-          routesList.appendChild(c);
-        });
-        if (selectedRouteKeys.length === 0 && availableRoutes[0]) {
-          const first = availableRoutes[0];
-          selectedRouteKeys = [getRouteKey(first)];
-          syncSelectionMeta();
-          updatePathFromSelection();
-          renderRoutes();
-          return;
-        }
-        syncSelectionMeta();
-        openSelectedRoutes();
-      })
-      .catch(() => {
-        // fallback sample
-        availableRoutes = sampleRoutes.map((route) => ({
-          ...route,
-          __uiKey: `${getRouteId(route)}::${getRouteToken(route)}`,
-        }));
-        if (selectedRouteKeys.length === 0) preselectFromPath();
-        availableRoutes.forEach((r) => {
-          const c = document.createElement("div");
-          c.className = "card";
-          const key = getRouteKey(r);
-          if (selectedRouteKeys.includes(key)) c.classList.add("selected");
-          c.innerHTML = `<h3>${r.name}</h3><p>${r.from} ➜ ${r.to}</p>`;
-          c.onclick = () => toggleRouteSelection(r);
-          routesList.appendChild(c);
-        });
-        if (selectedRouteKeys.length === 0 && availableRoutes[0]) {
-          const first = availableRoutes[0];
-          selectedRouteKeys = [getRouteKey(first)];
-          syncSelectionMeta();
-          updatePathFromSelection();
-          renderRoutes();
-          return;
-        }
-        syncSelectionMeta();
-        openSelectedRoutes();
-      });
-  }
-
-  function toggleRouteSelection(route) {
-    // Toggle by UI key (derived from id and token) so we keep a single
-    // authoritative list `selectedRouteKeys` and derive tokens/ids from it.
-    const key = `${getRouteId(route)}::${getRouteToken(route)}`;
-    if (selectedRouteKeys.includes(key)) {
-      selectedRouteKeys = selectedRouteKeys.filter((k) => k !== key);
-    } else {
-      selectedRouteKeys = [...selectedRouteKeys, key];
-    }
-
-    // Update metadata, URL and re-render.
-    syncSelectionMeta();
-    updatePathFromSelection();
-    renderRoutes();
-  }
-
-  function openSelectedRoutes() {
-    if (selectedRouteIds.length === 0) return;
-
-    routePanel.classList.remove("hidden");
-    const selectedNames = getSelectedRoutes().map((route) =>
-      getRouteToken(route),
-    );
-    routeTitle.textContent = `Járatok: ${selectedNames.join(", ")}`;
-    dirSelect.innerHTML = "";
-    stopSelect.innerHTML = "";
-    const routeIdsParam = selectedRouteIds.join(",");
-
-    // fetch directions from backend
-    fetch(`${API_BASE}/bus-management/${encodeURIComponent(routeIdsParam)}`)
-      .then((r) => r.json())
-      .then((data) => {
-        // data is array of {direction_id, trip_headsign}
-        dirSelect.innerHTML = "";
-        if (Array.isArray(data)) {
-          data.forEach((d) => {
-            const label = d.trip_headsign || d.direction_id || d;
-            const val = d.direction_id || d;
-            dirSelect.appendChild(new Option(label, val));
-          });
-        } else {
-          // fallback to route.directions
-          (route.directions || []).forEach((d) =>
-            dirSelect.appendChild(new Option(d, d)),
-          );
-        }
-        // trigger initial stops load
-        const dirVal = dirSelect.value;
-        if (dirVal) {
-          fetchStops(routeIdsParam, dirVal);
-        }
-      })
-      .catch(() => {
-        // fallback for sample data: use first selected route's options
-        const first = getSelectedRoutes()[0];
-        (first?.directions || []).forEach((d) =>
-          dirSelect.appendChild(new Option(d, d)),
-        );
-        (first?.stops || []).forEach((s) =>
-          stopSelect.appendChild(new Option(s, s)),
-        );
-        renderSchedule(dirSelect.value, stopSelect.value);
-      });
-
-    dirSelect.onchange = () => {
-      const dirVal = dirSelect.value;
-      const routeIdsParam = selectedRouteIds.join(",");
-      fetchStops(routeIdsParam, dirVal);
-    };
-    stopSelect.onchange = () => {
-      const dirVal = dirSelect.value;
-      const stopId = stopSelect.value;
-      const routeIdsParam = selectedRouteIds.join(",");
-      fetchTrips(routeIdsParam, dirVal, stopId);
-    };
-  }
-
-  function fetchStops(routeId, directionId) {
-    stopSelect.innerHTML = "";
-    fetch(
-      `${API_BASE}/bus-management/${encodeURIComponent(routeId)}?direction_id=${encodeURIComponent(directionId)}`,
-    )
-      .then((r) => r.json())
-      .then((data) => {
-        // some backend handlers return [stopsArray, ids]
-        let stops = data;
-        if (Array.isArray(data) && data.length === 2 && Array.isArray(data[0]))
-          stops = data[0];
-        stops.forEach((s) => {
-          const label = s.stop_name || s.stop_id || s;
-          const val = s.stop_id || s.stop_name || s;
-          stopSelect.appendChild(new Option(label, val));
-        });
-        // auto load trips for first stop
-        if (stopSelect.value)
-          fetchTrips(routeId, directionId, stopSelect.value);
-      })
-      .catch(() => {
-        // fallback: no-op
-      });
-  }
-
-  function fetchTrips(routeIdsParam, directionId, stopId) {
-    scheduledByRoute = new Map();
-    fetch(
-      `${API_BASE}/bus-management/${encodeURIComponent(routeIdsParam)}?direction_id=${encodeURIComponent(directionId)}&stop_id=${encodeURIComponent(stopId)}`,
-    )
-      .then((r) => r.json())
-      .then((data) => {
-        // data is array of {departure_time, route_id}
-        if (Array.isArray(data)) {
-          data.forEach((item) => {
-            const t = item.departure_time || item.departure || item;
-            const itemRouteId = String(item.route_id || "");
-            // expected format HH:MM:SS or HH:MM
-            const parts = String(t).split(":");
-            if (parts.length >= 2 && itemRouteId) {
-              const h = parseInt(parts[0], 10);
-              const m = parseInt(parts[1], 10);
-              const key = `${h}|${m}`;
-              if (!scheduledByRoute.has(itemRouteId)) {
-                scheduledByRoute.set(itemRouteId, new Set());
-              }
-              scheduledByRoute.get(itemRouteId).add(key);
-            }
-          });
-        }
-        renderSchedule(directionId, stopId);
-      })
-      .catch(() => {
-        renderSchedule(directionId, stopId);
-      });
-  }
-
-  function renderSchedule(direction, stop) {
-    scheduleArea.innerHTML = "";
-    // Build a single table that includes all selected routes as separate columns.
-    const selectedCards = Array.from(
-      document.querySelectorAll(".card.selected"),
-    );
-    let selectedRoutes = [];
-    if (selectedCards.length > 0) {
-      const tokens = selectedCards.map((c) =>
-        c.querySelector("h3")?.textContent.trim(),
-      );
-      selectedRoutes = availableRoutes.filter((r) =>
-        tokens.includes(getRouteToken(r)),
-      );
-    } else {
-      selectedRoutes = getSelectedRoutes();
-    }
-
-    if (selectedRoutes.length === 0) {
-      scheduleArea.innerHTML = "<p>Válassz legalább egy járatot.</p>";
-      return;
-    }
-
-    // Helper: color palette and deterministic index by token
-    const palette = [
-      "#cfe9ff",
-      "#ffd6d6",
-      "#e7ffd6",
-      "#fff2bf",
-      "#e9d6ff",
-      "#dff3ff",
-    ];
-    function colorForToken(token) {
-      let sum = 0;
-      for (let i = 0; i < token.length; i++) sum += token.charCodeAt(i);
-      return palette[sum % palette.length];
-    }
-
-    // Build departures per route: route -> Map(hour -> [minutes])
-    const departuresPerRoute = new Map();
-    const allHours = new Set();
-    selectedRoutes.forEach((route) => {
-      const rid = getRouteId(route);
-      const set = scheduledByRoute.get(rid) || new Set();
-      const byHour = new Map();
-      set.forEach((item) => {
-        const [hRaw, mRaw] = String(item).split("|");
-        const h = parseInt(hRaw, 10);
-        const m = parseInt(mRaw, 10);
-        if (Number.isNaN(h) || Number.isNaN(m)) return;
-        if (!byHour.has(h)) byHour.set(h, []);
-        byHour.get(h).push(m);
-        allHours.add(h);
-      });
-      departuresPerRoute.set(rid, byHour);
-    });
-
-    const hours = Array.from(allHours).sort((a, b) => a - b);
-    if (hours.length === 0) {
-      scheduleArea.innerHTML =
-        "<p>Nincs indulási adat a kiválasztott irányhoz és megállóhoz.</p>";
-      return;
-    }
-
-    const tbl = document.createElement("table");
-    tbl.className = "schedule-table multi-route";
-    const thead = document.createElement("thead");
-    const headRow = document.createElement("tr");
-    headRow.appendChild(
-      Object.assign(document.createElement("th"), { textContent: "Óra" }),
-    );
-    // route order
-    selectedRoutes.forEach((route) => {
-      const th = document.createElement("th");
-      th.textContent = getRouteToken(route);
-      headRow.appendChild(th);
-    });
-    thead.appendChild(headRow);
-    tbl.appendChild(thead);
-
-    const tbody = document.createElement("tbody");
-    hours.forEach((h) => {
-      const tr = document.createElement("tr");
-      const th = document.createElement("td");
-      th.className = "hour-cell";
-      th.textContent = String(h).padStart(2, "0");
-      tr.appendChild(th);
-
-      selectedRoutes.forEach((route) => {
-        const routeId = getRouteId(route);
-        const byHour = departuresPerRoute.get(routeId) || new Map();
-        const mins = (byHour.get(h) || []).slice().sort((a, b) => a - b);
-        const td = document.createElement("td");
-        td.className = "minutes-cell";
-        if (mins.length === 0) {
-          td.textContent = "—";
-          tr.appendChild(td);
-          return;
-        }
-        const color = colorForToken(getRouteToken(route));
-        mins.forEach((m) => {
-          const span = document.createElement("span");
-          span.className = "minute-token scheduled";
-          span.textContent = String(m).padStart(2, "0");
-          span.style.backgroundColor = color;
-          span.style.borderColor = "rgba(0,0,0,0.05)";
-          span.style.marginRight = "6px";
-
-          const key = `${routeId}-${direction}-${stop}-${h}-${m}`;
-          if (delays[key]) {
-            span.classList.add("delayed");
-            span.setAttribute("data-tooltip", delays[key].msg);
-          }
-          span.onclick = () => {
-            if (!currentUser) return;
-            toggleDelay(key, span);
-          };
-          if (currentUser) {
-            const btn = document.createElement("button");
-            btn.className = "delay-btn";
-            btn.textContent = "Késés";
-            btn.onclick = (e) => {
-              e.stopPropagation();
-              toggleDelay(key, span);
-            };
-            span.appendChild(btn);
-          }
-          td.appendChild(span);
-        });
-        tr.appendChild(td);
-      });
-
-      tbody.appendChild(tr);
-    });
-
-    tbl.appendChild(tbody);
-    scheduleArea.appendChild(tbl);
-  }
-
-  function toggleDelay(key, td) {
-    if (!currentUser) {
-      alert("Jelentkezz be a késés jelzéséhez.");
-      return;
-    }
-    if (delays[key]) {
-      delete delays[key];
-      td.classList.remove("delayed");
-      td.removeAttribute("data-tooltip");
-    } else {
-      const now = new Date();
-      const msg = `${Math.floor(Math.random() * 20) + 1} percet késik – jelezve: ${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`;
-      delays[key] = { by: currentUser.email, at: now.toISOString(), msg };
-      td.classList.add("delayed");
-      td.setAttribute("data-tooltip", msg);
-    }
-    localStorage.setItem("bp_delays", JSON.stringify(delays));
-  }
-
-  // Auth
-  document.getElementById("close-auth").onclick = () =>
-    authModal.classList.add("hidden");
-  document.getElementById("switch-register").onclick = () => {
-    const title = document.getElementById("auth-title");
-    const submit = document.getElementById("auth-submit");
-    if (submit.textContent === "Bejelentkezés") {
-      title.textContent = "Regisztráció";
-      submit.textContent = "Regisztráció";
-    } else {
-      title.textContent = "Bejelentkezés";
-      submit.textContent = "Bejelentkezés";
-    }
-  };
-
-  authForm.onsubmit = async (e) => {
-    e.preventDefault();
-    const email = document.getElementById("email").value.trim();
-    const pw = document.getElementById("password").value;
-    const submit = document.getElementById("auth-submit").textContent;
-
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
     try {
-      if (submit === "Regisztráció") {
-        // Call register endpoint
-        const response = await fetch(`${API_BASE}/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password: pw }),
-        });
-
-        if (!response.ok) {
-          const error = await response.json();
-          alert(`Regisztráció hiba: ${error.detail || "Hiba"}`);
-          return;
-        }
-
-        const data = await response.json();
-        alert("Regisztráció sikeres! Bejelentkeztünk.");
-
-        // Save token and user
-        localStorage.setItem("bp_token", data.access_token);
-        currentUser = { email: data.user.email, admin: data.user.admin };
-        localStorage.setItem("bp_user", JSON.stringify(currentUser));
-
-        authModal.classList.add("hidden");
-        updateAuthState();
-      } else {
-        // Call login endpoint
-        const response = await fetch(`${API_BASE}/login`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password: pw }),
-        });
-
-        if (!response.ok) {
-          const error = await response.json();
-          alert(`Bejelentkezés hiba: ${error.detail || "Hiba"}`);
-          return;
-        }
-
-        const data = await response.json();
-
-        // Save token and user
-        localStorage.setItem("bp_token", data.access_token);
-        currentUser = { email: data.user.email, admin: data.user.admin };
-        localStorage.setItem("bp_user", JSON.stringify(currentUser));
-
-        authModal.classList.add("hidden");
-        updateAuthState();
-
-        // ensure schedule shows delay controls immediately after login
-        if (dirSelect.value && stopSelect.value) {
-          fetchTrips(
-            selectedRouteIds.join(","),
-            dirSelect.value,
-            stopSelect.value,
-          );
-        }
-      }
-    } catch (error) {
-      console.error("Auth error:", error);
-      alert("Hálózati hiba a bejelentkezés során: " + error.message);
-    }
-  };
-
-  function openAuth() {
-    authModal.classList.remove("hidden");
+      const body = await res.json();
+      if (body.detail) detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch (_) {}
+    throw new Error(detail);
   }
+  return res.status === 204 ? null : res.json();
+}
 
-  function updateAuthState() {
-    if (currentUser) {
-      navLogin.textContent =
-        currentUser.email + (currentUser.admin ? " (admin)" : "");
-    } else {
-      navLogin.textContent = "Bejelentkezés";
-    }
-    if (currentUser && currentUser.admin) {
-      navAdmin.style.display = "inline-block";
-    } else {
-      navAdmin.style.display = "none";
-    }
-    // When logged in: hide the auth modal and change login button into logout
-    if (currentUser) {
-      authModal.classList.add("hidden");
-      authModal.style.display = "none";
-      navLogin.onclick = () => {
-        if (!confirm("Kijelentkezés?")) return;
-        currentUser = null;
-        localStorage.removeItem("bp_user");
-        localStorage.removeItem("bp_token");
-        // restore auth modal visibility
-        authModal.style.display = "";
-        updateAuthState();
-        if (dirSelect.value && stopSelect.value) {
-          fetchTrips(
-            selectedRouteIds.join(","),
-            dirSelect.value,
-            stopSelect.value,
-          );
-        }
-      };
-    } else {
-      authModal.style.display = "";
-      navLogin.onclick = () => openAuth();
-    }
+function el(tag, props = {}, children = []) {
+  const node = Object.assign(document.createElement(tag), props);
+  children.forEach((c) => node.append(c));
+  return node;
+}
+
+function showError(container, msg) {
+  container.replaceChildren(el("p", { className: "error", textContent: msg }));
+}
+
+// Date/time "now" in the feed timezone, as parts.
+function feedNow() {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: FEED_TZ,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+    }).formatToParts(new Date()).map((p) => [p.type, p.value]),
+  );
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    seconds: +parts.hour * 3600 + +parts.minute * 60 + +parts.second,
+  };
+}
+
+function gtfsSeconds(t) {
+  const [h, m, s] = String(t).split(":").map((x) => parseInt(x, 10));
+  return h * 3600 + m * 60 + (s || 0);
+}
+
+// "YYYY-MM-DD" + GTFS "HH:MM:SS" (may be >= 24h) -> naive local ISO string
+function plannedIso(serviceDate, gtfsTime) {
+  const [y, mo, d] = serviceDate.split("-").map(Number);
+  const secs = gtfsSeconds(gtfsTime);
+  const dt = new Date(Date.UTC(y, mo - 1, d) + secs * 1000);
+  return dt.toISOString().slice(0, 19); // naive, interpreted as Budapest time by backend
+}
+
+function hhmm(iso) {
+  return String(iso).slice(11, 16);
+}
+
+function routeById(id) {
+  return routes.find((r) => r.route_id === id);
+}
+
+function selectedRoutes() {
+  return routes.filter((r) => selectedTokens.includes(r.route_short_name));
+}
+
+// Route ids currently in effect on the tables view (route-select filter).
+function activeRouteIds() {
+  const v = routeSelect.value;
+  if (v && v !== "__all__") return [v];
+  return selectedRoutes().map((r) => r.route_id);
+}
+
+// ---------- views / navigation ----------
+function showView(id) {
+  document.querySelectorAll(".view").forEach((v) => v.classList.add("hidden"));
+  $(id).classList.remove("hidden");
+  navHome.classList.toggle("active", id !== "view-admin");
+  navAdmin.classList.toggle("active", id === "view-admin");
+}
+
+function go(path) {
+  history.pushState({}, "", path);
+  route();
+}
+
+function route() {
+  selectedTokens = readPathTokens().filter((t) => routes.some((r) => r.route_short_name === t));
+  if (isTablesRoute() && selectedTokens.length > 0) {
+    showView("view-tables");
+    openTables();
+  } else {
+    showView("view-home");
   }
+  renderRouteCards();
+}
 
-  // Navigation
-  navHome.onclick = () => {
-    document
-      .querySelectorAll(".view")
-      .forEach((v) => v.classList.add("hidden"));
-    document.getElementById("view-home").classList.remove("hidden");
-  };
-  navAdmin.onclick = () => {
-    if (!(currentUser && currentUser.admin)) {
-      alert("Csak adminnak. Jelentkezz be adminként.");
-      return;
-    }
-    document
-      .querySelectorAll(".view")
-      .forEach((v) => v.classList.add("hidden"));
-    viewAdmin.classList.remove("hidden");
-    renderAdmin();
-  };
-
-  // Admin UI (editable tables)
-  function renderAdmin() {
-    adminContent.innerHTML = "";
-    const tabButtons = document.querySelectorAll(".admin-tabs .tab");
-    const active = Array.from(tabButtons).find((b) =>
-      b.classList.contains("active"),
-    ).dataset.tab;
-    const data = {
-      routes: sampleRoutes,
-      stops: ["Központ", "Főút", "Állomás", "Városliget", "Piac"],
-      cities: ["Budapest", "Szeged"],
-    };
-    const section = document.createElement("div");
-    if (active === "routes") {
-      const tbl = document.createElement("table");
-      tbl.className = "admin-table";
-      const header = document.createElement("tr");
-      ["ID", "Név", "From", "To"].forEach((h) => {
-        const th = document.createElement("th");
-        th.textContent = h;
-        header.appendChild(th);
-      });
-      tbl.appendChild(header);
-      data.routes.forEach((r) => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td>${r.id}</td><td contenteditable class="editable">${r.name}</td><td contenteditable class="editable">${r.from}</td><td contenteditable class="editable">${r.to}</td>`;
-        tbl.appendChild(tr);
-      });
-      section.appendChild(tbl);
-    } else if (active === "stops") {
-      const tbl = document.createElement("table");
-      tbl.className = "admin-table";
-      data.stops.forEach((s) => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td contenteditable class="editable">${s}</td>`;
-        tbl.appendChild(tr);
-      });
-      section.appendChild(tbl);
-    } else {
-      const tbl = document.createElement("table");
-      tbl.className = "admin-table";
-      data.cities.forEach((c) => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `<td contenteditable class="editable">${c}</td>`;
-        tbl.appendChild(tr);
-      });
-      section.appendChild(tbl);
-    }
-    adminContent.appendChild(section);
-    document.querySelectorAll(".admin-tabs .tab").forEach(
-      (b) =>
-        (b.onclick = () => {
-          document
-            .querySelectorAll(".tab")
-            .forEach((t) => t.classList.remove("active"));
-          b.classList.add("active");
-          renderAdmin();
-        }),
+// ---------- home: route cards ----------
+async function loadRoutes() {
+  routesList.replaceChildren(el("p", { textContent: "Járatok betöltése…" }));
+  try {
+    const data = await api("/bus-management/");
+    routes = data.sort(
+      (a, b) =>
+        (a.route_type - b.route_type) ||
+        a.route_short_name.localeCompare(b.route_short_name, "hu", { numeric: true }),
     );
+  } catch (e) {
+    showError(routesList, `Nem sikerült betölteni a járatokat a szerverről (${e.message}). Fut a backend és az adatbázis?`);
+    return;
+  }
+  route();
+}
+
+function renderRouteCards() {
+  routesList.replaceChildren();
+  routes.forEach((r) => {
+    const badge = el("span", { className: "route-badge", textContent: r.route_short_name });
+    if (r.route_color) {
+      badge.style.background = `#${r.route_color}`;
+      badge.style.color = `#${r.route_text_color || "FFFFFF"}`;
+    }
+    const card = el("div", { className: "card" }, [
+      el("h3", {}, [badge, " ", el("small", { textContent: ROUTE_TYPES[r.route_type] || "" })]),
+      el("p", { textContent: r.route_long_name || "" }),
+    ]);
+    if (selectedTokens.includes(r.route_short_name)) card.classList.add("selected");
+    card.onclick = () => {
+      const t = r.route_short_name;
+      selectedTokens = selectedTokens.includes(t)
+        ? selectedTokens.filter((x) => x !== t)
+        : [...selectedTokens, t];
+      card.classList.toggle("selected");
+      openTablesBtn.disabled = selectedTokens.length === 0;
+    };
+    routesList.append(card);
+  });
+  openTablesBtn.disabled = selectedTokens.length === 0;
+}
+
+openTablesBtn.onclick = () => {
+  if (selectedTokens.length === 0) return;
+  go(`/tables/${selectedTokens.map(encodeURIComponent).join(",")}`);
+};
+
+// ---------- tables view ----------
+function openTables() {
+  const sel = selectedRoutes();
+  routePanel.classList.remove("hidden");
+  routeTitle.textContent = `Járatok: ${sel.map((r) => r.route_short_name).join(", ")}`;
+
+  routeSelect.replaceChildren();
+  if (sel.length > 1) routeSelect.append(new Option("Összes kiválasztott", "__all__"));
+  sel.forEach((r) => routeSelect.append(new Option(`${r.route_short_name} – ${r.route_long_name || ""}`, r.route_id)));
+  routeSelect.onchange = loadDirections;
+  dirSelect.onchange = loadStops;
+  stopSelect.onchange = loadDepartures;
+  loadDirections();
+}
+
+async function loadDirections() {
+  dirSelect.replaceChildren();
+  stopSelect.replaceChildren();
+  scheduleArea.replaceChildren();
+  try {
+    const dirs = await api(`/bus-management/${encodeURIComponent(activeRouteIds().join(","))}`);
+    dirs.forEach((d) => dirSelect.append(new Option(`→ ${d.trip_headsign}`, d.direction_id)));
+  } catch (e) {
+    return showError(scheduleArea, `Irányok betöltése sikertelen: ${e.message}`);
+  }
+  if (dirSelect.value) loadStops();
+  else showError(scheduleArea, "Ehhez a járathoz nincs irány adat.");
+  loadRouteStats();
+}
+
+async function loadStops() {
+  stopSelect.replaceChildren();
+  try {
+    const [stops] = await api(
+      `/bus-management/${encodeURIComponent(activeRouteIds().join(","))}?direction_id=${encodeURIComponent(dirSelect.value)}`,
+    );
+    stops.forEach((s) => stopSelect.append(new Option(s.stop_name || s.stop_id, s.stop_id)));
+  } catch (e) {
+    return showError(scheduleArea, `Megállók betöltése sikertelen: ${e.message}`);
+  }
+  if (stopSelect.value) loadDepartures();
+}
+
+async function loadDepartures() {
+  const ids = activeRouteIds().join(",");
+  const stopId = stopSelect.value;
+  scheduleArea.replaceChildren(el("p", { textContent: "Menetrend betöltése…" }));
+  try {
+    [departures, stopDelays] = await Promise.all([
+      api(`/bus-management/${encodeURIComponent(ids)}?direction_id=${encodeURIComponent(dirSelect.value)}&stop_id=${encodeURIComponent(stopId)}`),
+      api(`/delays/stop/${encodeURIComponent(stopId)}?route_ids=${encodeURIComponent(ids)}`),
+    ]);
+  } catch (e) {
+    return showError(scheduleArea, `Menetrend betöltése sikertelen: ${e.message}`);
+  }
+  renderSchedule();
+  loadStopStats();
+}
+
+function renderSchedule() {
+  const ids = activeRouteIds();
+  const today = feedNow().date;
+  if (departures.length === 0) {
+    showError(scheduleArea, "Ma nincs indulás erről a megállóról ebben az irányban.");
+    return;
   }
 
-  // init
-  window.addEventListener("popstate", () => {
-    selectedRouteKeys = [];
-    selectedRouteIds = [];
-    selectedRouteTokens = [];
-    preselectFromPath();
-    renderRoutes();
+  // latest report per trip (today)
+  const delayByTrip = new Map();
+  stopDelays.forEach((d) => delayByTrip.set(d.trip_id, d));
+
+  // hour -> route_id -> [departure]
+  const grid = new Map();
+  departures.forEach((dep) => {
+    const h = parseInt(dep.departure_time, 10);
+    if (!grid.has(h)) grid.set(h, new Map());
+    const byRoute = grid.get(h);
+    if (!byRoute.has(dep.route_id)) byRoute.set(dep.route_id, []);
+    byRoute.get(dep.route_id).push(dep);
   });
 
-  renderRoutes();
-  updateAuthState();
-  // expose small helpers (for dev/testing) that need closure access
-  try {
-    window.bpState = () => ({
-      selectedRouteKeys: selectedRouteKeys.slice(),
-      selectedRouteIds: selectedRouteIds.slice(),
-      selectedRouteTokens: selectedRouteTokens.slice(),
+  const head = el("tr", {}, [el("th", { textContent: "Óra" })]);
+  ids.forEach((id) => head.append(el("th", { textContent: routeById(id)?.route_short_name || id })));
+
+  const tbody = el("tbody");
+  [...grid.keys()].sort((a, b) => a - b).forEach((h) => {
+    const label = h >= 24 ? `${String(h - 24).padStart(2, "0")} (+1)` : String(h).padStart(2, "0");
+    const tr = el("tr", {}, [el("td", { className: "hour-cell", textContent: label })]);
+    ids.forEach((id) => {
+      const td = el("td", { className: "minutes-cell" });
+      const deps = grid.get(h).get(id) || [];
+      if (deps.length === 0) td.textContent = "—";
+      deps.forEach((dep) => td.append(minuteToken(dep, today, delayByTrip.get(dep.trip_id))));
+      tr.append(td);
     });
-    window.toggleRouteByToken = (token) => {
-      const route = availableRoutes.find(
-        (r) => getRouteToken(r) === token || getRouteId(r) === token,
-      );
-      if (route) {
-        toggleRouteSelection(route);
-        return true;
-      }
-      return false;
-    };
-  } catch (e) {
-    // ignore in production
+    tbody.append(tr);
+  });
+
+  const table = el("table", { className: "schedule-table multi-route" }, [el("thead", {}, [head]), tbody]);
+  const note = el("p", {
+    className: "muted",
+    textContent: `Mai menetrend (${today}). ${currentUser ? "Kattints egy indulásra a késés jelzéséhez." : "Késés jelzéséhez jelentkezz be."}`,
+  });
+  scheduleArea.replaceChildren(note, table);
+}
+
+function minuteToken(dep, today, delay) {
+  const r = routeById(dep.route_id);
+  const span = el("span", {
+    className: "minute-token scheduled",
+    textContent: dep.departure_time.slice(3, 5),
+    title: `${r?.route_short_name || ""} → ${dep.trip_headsign || ""} (${dep.departure_time.slice(0, 5)})`,
+  });
+  if (r?.route_color) span.style.borderColor = `#${r.route_color}`;
+  span.style.marginRight = "6px";
+
+  if (delay) {
+    const mins = Math.round(delay.delay_seconds / 60);
+    span.classList.add("delayed");
+    span.removeAttribute("title"); // the CSS tooltip replaces it
+    span.dataset.tooltip =
+      mins >= 0
+        ? `${mins} percet késik – jelezve: ${hhmm(delay.reported_at)}`
+        : `${-mins} perccel korábban – jelezve: ${hhmm(delay.reported_at)}`;
   }
-})();
+
+  if (currentUser) {
+    const btn = el("button", { className: "delay-btn", textContent: "Késés" });
+    const report = (e) => {
+      e.stopPropagation();
+      reportDelay(dep, today);
+    };
+    btn.onclick = report;
+    span.onclick = report;
+    span.append(btn);
+  }
+  return span;
+}
+
+async function reportDelay(dep, today) {
+  if (!currentUser) return openAuth();
+  const now = feedNow();
+  const plannedSecs = gtfsSeconds(dep.departure_time);
+  if (plannedSecs > now.seconds) {
+    alert(`Ez az indulás (${dep.departure_time.slice(0, 5)}) még nem esedékes, így nem jelezhető késés.`);
+    return;
+  }
+  const late = Math.round((now.seconds - plannedSecs) / 60);
+  if (!confirm(`Késés jelzése: ${routeById(dep.route_id)?.route_short_name} ${dep.departure_time.slice(0, 5)} — a busz most érkezett (${late} perc késés)?`)) return;
+  try {
+    await api("/delays/report", {
+      method: "POST",
+      body: JSON.stringify({
+        trip_id: dep.trip_id,
+        route_id: dep.route_id,
+        stop_id: stopSelect.value,
+        planned_arrival: plannedIso(today, dep.departure_time),
+      }),
+    });
+  } catch (e) {
+    alert(`Késés jelzése sikertelen: ${e.message}`);
+    return;
+  }
+  loadDepartures();
+  loadRouteStats();
+}
+
+// ---------- delay statistics ----------
+async function loadRouteStats() {
+  const section = $("route-stats-section");
+  const ids = activeRouteIds();
+  try {
+    const stats = await Promise.all(ids.map((id) => api(`/delays/aggregate/route/${encodeURIComponent(id)}`)));
+    renderStats(section, $("route-stats-container"), "route-delay-histogram", stats, (s) => routeById(s.key)?.route_short_name || s.key);
+  } catch (e) {
+    section.classList.add("hidden");
+  }
+}
+
+async function loadStopStats() {
+  const section = $("stop-stats-section");
+  const stopId = stopSelect.value;
+  if (!stopId) return section.classList.add("hidden");
+  try {
+    const s = await api(`/delays/aggregate/stop/${encodeURIComponent(stopId)}`);
+    renderStats(section, $("stop-stats-container"), "stop-delay-histogram", [s], () => stopSelect.selectedOptions[0]?.text || stopId);
+  } catch (e) {
+    section.classList.add("hidden");
+  }
+}
+
+function renderStats(section, container, canvasId, stats, labelOf) {
+  section.classList.remove("hidden");
+  const fmt = (sec) => (sec == null ? "—" : `${(sec / 60).toFixed(1)} perc`);
+  const rows = stats.map((s) =>
+    el("tr", {}, [
+      el("td", { textContent: labelOf(s) }),
+      el("td", { textContent: String(s.count) }),
+      el("td", { textContent: fmt(s.avg_delay) }),
+      el("td", { textContent: fmt(s.min_delay) }),
+      el("td", { textContent: fmt(s.max_delay) }),
+      el("td", { textContent: s.latest_reported_at ? String(s.latest_reported_at).replace("T", " ").slice(0, 16) : "—" }),
+    ]),
+  );
+  const head = el("tr", {}, ["", "Jelzések", "Átlag", "Min", "Max", "Utolsó jelzés"].map((h) => el("th", { textContent: h })));
+  container.replaceChildren(el("table", { className: "stats-table" }, [head, ...rows]));
+
+  // histogram in 1-minute buckets
+  const all = stats.flatMap((s) => s.all_delay_seconds || []).map((sec) => Math.round(sec / 60));
+  const canvas = $(canvasId);
+  if (charts[canvasId]) charts[canvasId].destroy();
+  if (all.length === 0 || typeof Chart === "undefined") {
+    canvas.classList.add("hidden");
+    if (all.length === 0) container.append(el("p", { className: "muted", textContent: "Még nincs jelzett késés." }));
+    return;
+  }
+  canvas.classList.remove("hidden");
+  const min = Math.min(...all), max = Math.max(...all);
+  const labels = [], counts = [];
+  for (let m = min; m <= max; m++) {
+    labels.push(`${m}`);
+    counts.push(all.filter((x) => x === m).length);
+  }
+  charts[canvasId] = new Chart(canvas, {
+    type: "bar",
+    data: { labels, datasets: [{ label: "Jelzések száma", data: counts, backgroundColor: "#2b6cb0" }] },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { title: { display: true, text: "Késés (perc)" } },
+        y: { beginAtZero: true, ticks: { precision: 0 } },
+      },
+    },
+  });
+}
+
+// ---------- auth ----------
+$("close-auth").onclick = () => authModal.classList.add("hidden");
+$("switch-register").onclick = () => {
+  const registering = $("auth-submit").textContent === "Bejelentkezés";
+  $("auth-title").textContent = registering ? "Regisztráció" : "Bejelentkezés";
+  $("auth-submit").textContent = registering ? "Regisztráció" : "Bejelentkezés";
+  $("switch-register").textContent = registering ? "Van fiókom" : "Regisztráció";
+};
+
+authForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  const registering = $("auth-submit").textContent === "Regisztráció";
+  try {
+    const data = await api(registering ? "/register" : "/login/json", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    localStorage.setItem("bp_token", data.access_token);
+    currentUser = { email: data.user.email, admin: data.user.admin };
+    localStorage.setItem("bp_user", JSON.stringify(currentUser));
+    authModal.classList.add("hidden");
+    authForm.reset();
+    updateAuthState();
+  } catch (err) {
+    alert(`${registering ? "Regisztráció" : "Bejelentkezés"} hiba: ${err.message}`);
+  }
+};
+
+function openAuth() {
+  authModal.classList.remove("hidden");
+}
+
+function logout(expired = false) {
+  currentUser = null;
+  localStorage.removeItem("bp_user");
+  localStorage.removeItem("bp_token");
+  if (expired) alert("A munkamenet lejárt, jelentkezz be újra.");
+  updateAuthState();
+}
+
+function updateAuthState() {
+  navLogin.textContent = currentUser
+    ? `${currentUser.email}${currentUser.admin ? " (admin)" : ""} – Kijelentkezés`
+    : "Bejelentkezés";
+  navLogin.onclick = currentUser
+    ? () => confirm("Kijelentkezés?") && logout()
+    : openAuth;
+  navAdmin.style.display = currentUser?.admin ? "inline-block" : "none";
+  if (!currentUser?.admin && !$("view-admin").classList.contains("hidden")) route();
+  if (!$("view-tables").classList.contains("hidden") && departures.length) renderSchedule();
+}
+
+// ---------- navigation ----------
+navHome.onclick = () => go("/");
+$("brand-home-link").onclick = (e) => {
+  e.preventDefault();
+  go("/");
+};
+navAdmin.onclick = () => {
+  if (!currentUser?.admin) return alert("Csak adminnak. Jelentkezz be adminként.");
+  showView("view-admin");
+  renderAdmin();
+};
+window.addEventListener("popstate", route);
+
+// ---------- admin ----------
+const ADMIN_TABS = {
+  routes: {
+    path: "/admin/routes/",
+    key: "route_id",
+    fields: [
+      ["route_id", "ID"],
+      ["route_short_name", "Szám"],
+      ["route_long_name", "Útvonal"],
+      ["route_type", "Típus", "int"],
+    ],
+  },
+  stops: {
+    path: "/admin/stops/",
+    key: "stop_id",
+    fields: [
+      ["stop_id", "ID"],
+      ["stop_name", "Név"],
+      ["stop_desc", "Leírás"],
+      ["stop_lat", "Szél.", "float"],
+      ["stop_lon", "Hossz.", "float"],
+    ],
+  },
+  agencies: {
+    path: "/admin/agencies/",
+    key: "agency_id",
+    fields: [
+      ["agency_id", "ID"],
+      ["agency_name", "Név"],
+      ["agency_url", "URL"],
+      ["agency_timezone", "Időzóna"],
+    ],
+  },
+};
+
+function parseField(value, type) {
+  const v = value.trim();
+  if (v === "") return null;
+  if (type === "int") return parseInt(v, 10);
+  if (type === "float") return parseFloat(v);
+  return v;
+}
+
+document.querySelectorAll(".admin-tabs .tab").forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll(".admin-tabs .tab").forEach((t) => t.classList.remove("active"));
+    b.classList.add("active");
+    renderAdmin();
+  };
+});
+
+async function renderAdmin() {
+  const tabName = document.querySelector(".admin-tabs .tab.active").dataset.tab;
+  const tab = ADMIN_TABS[tabName];
+  adminContent.replaceChildren(el("p", { textContent: "Betöltés…" }));
+  let items;
+  try {
+    items = await api(tab.path);
+  } catch (e) {
+    return showError(adminContent, `Betöltés sikertelen: ${e.message}`);
+  }
+
+  const filter = el("input", { type: "search", placeholder: "Szűrés…" });
+  const addBtn = el("button", { className: "btn-add-item", textContent: "+ Új elem" });
+  const header = el("div", { className: "admin-header" }, [filter, el("span", { textContent: ` ${items.length} elem ` }), addBtn]);
+
+  const thead = el("tr", {}, [...tab.fields.map(([, label]) => el("th", { textContent: label })), el("th")]);
+  const tbody = el("tbody");
+
+  const rowFor = (item, isNew = false) => {
+    const tr = el("tr");
+    const cells = tab.fields.map(([name, , type]) => {
+      const td = el("td", {
+        className: "editable",
+        contentEditable: isNew || name !== tab.key ? "true" : "false",
+        textContent: item[name] ?? "",
+      });
+      td.dataset.field = name;
+      td.dataset.type = type || "str";
+      return td;
+    });
+    const collect = () =>
+      Object.fromEntries(cells.map((td) => [td.dataset.field, parseField(td.textContent, td.dataset.type)]));
+
+    const save = async () => {
+      const data = collect();
+      try {
+        if (isNew) {
+          await api(tab.path, { method: "POST", body: JSON.stringify(data) });
+          renderAdmin();
+        } else {
+          await api(`${tab.path.replace(/\/$/, "")}/${encodeURIComponent(item[tab.key])}`, {
+            method: "PUT",
+            body: JSON.stringify(data),
+          });
+          Object.assign(item, data);
+          tr.style.background = "#e6ffed";
+          setTimeout(() => (tr.style.background = ""), 800);
+        }
+      } catch (e) {
+        alert(`Mentés sikertelen: ${e.message}`);
+      }
+    };
+
+    if (!isNew) {
+      cells.forEach((td) => {
+        td.onblur = () => {
+          const changed = tab.fields.some(([name, , type]) => {
+            const c = cells.find((x) => x.dataset.field === name);
+            return parseField(c.textContent, type) !== (item[name] ?? null);
+          });
+          if (changed) save();
+        };
+        td.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            td.blur();
+          }
+        };
+      });
+    }
+
+    const actions = el("td");
+    if (isNew) {
+      actions.append(el("button", { className: "btn-edit", textContent: "Mentés", onclick: save }));
+    } else {
+      actions.append(
+        el("button", {
+          className: "btn-delete",
+          textContent: "Törlés",
+          onclick: async () => {
+            if (!confirm(`Biztosan törlöd: ${item[tab.key]}?`)) return;
+            try {
+              await api(`${tab.path.replace(/\/$/, "")}/${encodeURIComponent(item[tab.key])}`, { method: "DELETE" });
+              tr.remove();
+            } catch (e) {
+              alert(`Törlés sikertelen: ${e.message}`);
+            }
+          },
+        }),
+      );
+    }
+    tr.append(...cells, actions);
+    tr.dataset.search = tab.fields.map(([n]) => item[n] ?? "").join(" ").toLowerCase();
+    return tr;
+  };
+
+  items.forEach((item) => tbody.append(rowFor(item)));
+  addBtn.onclick = () => tbody.prepend(rowFor({}, true));
+  filter.oninput = () => {
+    const q = filter.value.toLowerCase();
+    tbody.querySelectorAll("tr").forEach((tr) => {
+      tr.style.display = !tr.dataset.search || tr.dataset.search.includes(q) ? "" : "none";
+    });
+  };
+
+  adminContent.replaceChildren(header, el("table", { className: "admin-table" }, [el("thead", {}, [thead]), tbody]));
+}
+
+// ---------- init ----------
+updateAuthState();
+loadRoutes();

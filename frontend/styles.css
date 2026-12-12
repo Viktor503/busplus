@@ -402,3 +402,35 @@ select {
     overflow-x: auto;
   }
 }
+
+/* status messages + route badges */
+.error {
+  color: #b42318;
+  background: #fef3f2;
+  border: 1px solid #fecdca;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+.muted {
+  color: #667085;
+  font-size: 0.9em;
+}
+.route-badge {
+  display: inline-block;
+  min-width: 2.2em;
+  padding: 2px 8px;
+  border-radius: 6px;
+  text-align: center;
+  background: #2b6cb0;
+  color: #fff;
+}
+.card h3 small {
+  font-weight: normal;
+  color: #667085;
+  font-size: 0.7em;
+}
+.admin-header input[type="search"] {
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
