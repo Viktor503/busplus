@@ -1,5 +1,6 @@
-from sqlalchemy import String, Integer, Float, ForeignKey
+from sqlalchemy import Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from .base import Base
 
 
@@ -9,12 +10,11 @@ class Trip(Base):
     File: trips.txt (Required)
     Primary key: trip_id
     """
+
     __tablename__ = "trips"
 
     trip_id: Mapped[str] = mapped_column(String, primary_key=True)
-    route_id: Mapped[str] = mapped_column(
-        String, ForeignKey("routes.route_id"), nullable=False
-    )
+    route_id: Mapped[str] = mapped_column(String, ForeignKey("routes.route_id"), nullable=False)
     service_id: Mapped[str] = mapped_column(String, nullable=False)
     trip_headsign: Mapped[str | None] = mapped_column(String, nullable=True)
     trip_short_name: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -42,18 +42,15 @@ class StopTime(Base):
     File: stop_times.txt (Required)
     Primary key: (trip_id, stop_sequence)
     """
+
     __tablename__ = "stop_times"
 
-    trip_id: Mapped[str] = mapped_column(
-        String, ForeignKey("trips.trip_id"), primary_key=True
-    )
+    trip_id: Mapped[str] = mapped_column(String, ForeignKey("trips.trip_id"), primary_key=True)
     stop_sequence: Mapped[int] = mapped_column(Integer, primary_key=True)
     # Stored as HH:MM:SS strings to support times >= 24:00:00
     arrival_time: Mapped[str | None] = mapped_column(String, nullable=True)
     departure_time: Mapped[str | None] = mapped_column(String, nullable=True)
-    stop_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("stops.stop_id"), nullable=True
-    )
+    stop_id: Mapped[str | None] = mapped_column(String, ForeignKey("stops.stop_id"), nullable=True)
     location_group_id: Mapped[str | None] = mapped_column(String, nullable=True)
     location_id: Mapped[str | None] = mapped_column(String, nullable=True)
     stop_headsign: Mapped[str | None] = mapped_column(String, nullable=True)

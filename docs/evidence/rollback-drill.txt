@@ -1,0 +1,32 @@
+[12:13:18] current image: busplus-api:1.0.0
+[12:13:18] building a broken release (exits at startup, like a bad config)
+Image: "busplus-api:1.0.1-broken" with ID "sha256:3f486dc84e99670d2cbb4f66355a8734806ce110300d27dd396c1b16bc4cb520" not yet present on node "busplus-control-plane", loading...
+[12:13:26] starting user traffic for 150 s
+[12:13:36] deploying the broken release
+deployment.apps/busplus-api image updated
+deployment.apps/busplus-api annotated
+[12:14:21] state 45 s later:
+NAME READY STATUS RESTARTS
+busplus-api-f55f6874c-5gpqs 1/1 Running 0
+busplus-api-f55f6874c-lrmfj 1/1 Running 0
+busplus-api-ff5b7f8b4-5gqcr 0/1 CrashLoopBackOff 3
+Waiting for deployment "busplus-api" rollout to finish: 1 out of 2 new replicas have been updated...
+error: timed out waiting for the condition
+-> rollout is stuck, as intended: maxUnavailable=0 keeps the old pods serving
+[12:14:26] crash reason:
+[pod/busplus-api-ff5b7f8b4-5gqcr/api] boom: broken release
+[12:14:26] ROLLBACK: kubectl rollout undo
+deployment.apps/busplus-api rolled back
+deployment "busplus-api" successfully rolled out
+[12:14:27] image after rollback: busplus-api:1.0.0
+REVISION  CHANGE-CAUSE
+4         1.0.1-broken (drill)
+5         <none>
+
+[12:15:56] user traffic during the whole drill:
+duration      150s
+requests      13371  (89.0/s)
+failed        0  (5xx or connection error)
+success ratio 100.0000%
+status codes  200=13172, 201=199
+All smoke checks passed.

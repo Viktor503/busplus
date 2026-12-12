@@ -1,0 +1,19 @@
+# Scrapes /metrics of the API in both environments. Prometheus adds the
+# namespace label (busplus-dev / busplus-prod) that the SLO rules group by;
+# job becomes the Service name, "busplus-api", as in docker compose.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: busplus-api
+  labels:
+    app.kubernetes.io/part-of: busplus
+spec:
+  namespaceSelector:
+    matchNames: ["busplus-dev", "busplus-prod"]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: busplus-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

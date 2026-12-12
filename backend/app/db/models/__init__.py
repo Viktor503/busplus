@@ -26,28 +26,27 @@ user.py            → User
 late.py            → Late
 """
 
-from .base import Base
-
 from .agency import Agency
-from .stops import Stop
-from .routes import Route
-from .trips import Trip, StopTime
+from .base import Base
 from .calendar import Calendar, CalendarDate
 from .fares import (
     FareAttribute,
     FareRule,
 )
-from .infrastructure import Shape, Frequency, Transfer, Level, Pathway
+from .infrastructure import Frequency, Level, Pathway, Shape, Transfer
+from .late import Late
 from .misc import (
+    Attribution,
     BookingRule,
+    FeedInfo,
     LocationGroup,
     LocationGroupStop,
-    FeedInfo,
     Translation,
-    Attribution,
 )
+from .routes import Route
+from .stops import Stop
+from .trips import StopTime, Trip
 from .user import User
-from .late import Late
 
 __all__ = [
     "Base",

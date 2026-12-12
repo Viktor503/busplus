@@ -1,0 +1,5 @@
+# LF everywhere: shell scripts and configs end up in Linux containers and
+# ConfigMaps, where CRLF breaks them (e.g. deploy/base/backup.sh).
+* text=auto eol=lf
+*.png binary
+*.zip binary

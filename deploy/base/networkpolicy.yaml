@@ -1,0 +1,39 @@
+# Only pods labelled as database clients (API, seed, backups) may reach
+# PostgreSQL; the web frontend and anything else in the cluster may not.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: busplus-db-clients-only
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: busplus-db
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              busplus.io/db-client: "true"
+      ports:
+        - port: 5432
+---
+# The API accepts traffic from the web proxy and from Prometheus only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: busplus-api-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: busplus-api
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: busplus-web
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 8000

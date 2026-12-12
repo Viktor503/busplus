@@ -1,0 +1,21 @@
+[12:16:51] generating some real data (users + delay reports)
+requests      1377  (68.5/s)
+success ratio 100.0000%
+[12:17:12] before backup:   users=3 lates=90 stop_times=244337
+[12:17:12] taking a backup with the CronJob's own template
+backup written: /backups/busplus-20261212T121712Z-scheduled.dump (2.5M)
+[12:17:15] DISASTER: deleting all delay reports and users
+[12:17:15] after disaster:  users=0 lates=0 stop_times=244337
+[12:17:16] logins now fail for everyone (HTTP 401)
+[12:17:16] RESTORE from the newest dump
+restoring /backups/busplus-20261212T121712Z-scheduled.dump into busplus-dev
+deployment.apps/busplus-api scaled
+pod/busplus-api-8485844855-wlnb8 condition met
+deployment.apps/busplus-api scaled
+Waiting for deployment "busplus-api" rollout to finish: 0 of 1 updated replicas are available...
+Waiting for deployment "busplus-api" rollout to finish: 0 of 1 updated replicas are available...
+deployment "busplus-api" successfully rolled out
+restore complete
+[12:17:32] after restore:   users=3 lates=90 stop_times=244337
+[12:17:32] RESULT: row counts match the backup - recovery verified
+All smoke checks passed.

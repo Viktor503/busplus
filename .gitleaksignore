@@ -1,0 +1,6 @@
+# Historical finding, remediated 2026-12-12: commit 3ba98f8 contained a .env
+# with a development-only JWT signing key. The file was removed from Git and
+# replaced by .env.example, the key was rotated (every token signed with it is
+# now invalid), and deployed environments refuse to start without a fresh
+# SECRET_KEY (backend/app/config.py). See docs/security.md.
+3ba98f81e22eba0d5d5a8d91c743eb9e72207ed1:.env:generic-api-key:2

@@ -1,5 +1,6 @@
-from sqlalchemy import String, Integer, Date, ForeignKey
+from sqlalchemy import Date, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
+
 from .base import Base
 
 
@@ -9,6 +10,7 @@ class BookingRule(Base):
     File: booking_rules.txt (Optional)
     Primary key: booking_rule_id
     """
+
     __tablename__ = "booking_rules"
 
     booking_rule_id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -35,6 +37,7 @@ class LocationGroup(Base):
     File: location_groups.txt (Optional)
     Primary key: location_group_id
     """
+
     __tablename__ = "location_groups"
 
     location_group_id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -47,14 +50,13 @@ class LocationGroupStop(Base):
     File: location_group_stops.txt (Optional)
     Primary key: (*)
     """
+
     __tablename__ = "location_group_stops"
 
     location_group_id: Mapped[str] = mapped_column(
         String, ForeignKey("location_groups.location_group_id"), primary_key=True
     )
-    stop_id: Mapped[str] = mapped_column(
-        String, ForeignKey("stops.stop_id"), primary_key=True
-    )
+    stop_id: Mapped[str] = mapped_column(String, ForeignKey("stops.stop_id"), primary_key=True)
 
 
 class FeedInfo(Base):
@@ -63,6 +65,7 @@ class FeedInfo(Base):
     File: feed_info.txt (Conditionally Required)
     Primary key: none (single row; using an autoincrement surrogate key)
     """
+
     __tablename__ = "feed_info"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -83,6 +86,7 @@ class Translation(Base):
     File: translations.txt (Optional)
     Primary key: (table_name, field_name, language, record_id, record_sub_id, field_value)
     """
+
     __tablename__ = "translations"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -102,18 +106,13 @@ class Attribution(Base):
     File: attributions.txt (Optional)
     Primary key: attribution_id
     """
+
     __tablename__ = "attributions"
 
     attribution_id: Mapped[str] = mapped_column(String, primary_key=True)
-    agency_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("agency.agency_id"), nullable=True
-    )
-    route_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("routes.route_id"), nullable=True
-    )
-    trip_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("trips.trip_id"), nullable=True
-    )
+    agency_id: Mapped[str | None] = mapped_column(String, ForeignKey("agency.agency_id"), nullable=True)
+    route_id: Mapped[str | None] = mapped_column(String, ForeignKey("routes.route_id"), nullable=True)
+    trip_id: Mapped[str | None] = mapped_column(String, ForeignKey("trips.trip_id"), nullable=True)
     organization_name: Mapped[str] = mapped_column(String, nullable=False)
     # 0/None=no, 1=yes
     is_producer: Mapped[int | None] = mapped_column(Integer, nullable=True)

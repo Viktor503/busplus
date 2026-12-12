@@ -1,0 +1,181 @@
+# Continuous integration for branches and pull requests. Nothing here
+# publishes anything. On main and on release tags, release.yml calls this
+# workflow first and publishes only if every job passes.
+name: CI
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0
+  GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1
+
+jobs:
+  lint:
+    name: Lint and generated files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.11.25"
+      - run: uv sync --frozen
+      - run: uv run ruff check --output-format=github .
+      - run: uv run ruff format --check .
+      - name: Dashboard and PrometheusRule are up to date
+        run: |
+          uv run python scripts/gen_dashboard.py
+          uv run python scripts/sync_prom_rules.py
+          git diff --exit-code -- deploy/monitoring
+
+  test:
+    name: Tests (pytest + PostgreSQL)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: busplus
+          POSTGRES_PASSWORD: busplus
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U busplus" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DB_URL: postgresql+asyncpg://busplus:busplus@localhost:5432/busplus_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.11.25"
+      - run: uv sync --frozen
+      - name: pytest
+        run: >-
+          uv run pytest --junitxml=test-results.xml
+          --cov --cov-report=term --cov-report=xml --cov-fail-under=80
+      - name: Test summary
+        if: always()
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          s = ET.parse("test-results.xml").getroot().find("testsuite")
+          print(f"### Tests: {s.get('tests')} run, {s.get('failures')} failed, {s.get('errors')} errors, {s.get('skipped')} skipped")
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            test-results.xml
+            coverage.xml
+
+  secrets:
+    name: Secret scan (gitleaks, full history)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" -w /repo "$GITLEAKS_IMAGE" git --redact --verbose .
+
+  iac:
+    name: Manifests (kubeconform + Trivy misconfig)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Render and validate every overlay
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          for dir in deploy/overlays/dev deploy/overlays/prod deploy/monitoring; do
+            echo "::group::$dir"
+            kubectl kustomize "$dir" | ./kubeconform -strict -summary \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' -
+            echo "::endgroup::"
+          done
+          ./kubeconform -strict -summary \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            deploy/argocd
+      - name: Trivy config scan (Dockerfiles, Kubernetes)
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE" config \
+            --severity HIGH,CRITICAL --exit-code 1 .
+      - name: Trivy SARIF for the Security tab
+        if: always()
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE" fs --scanners vuln,misconfig,secret \
+            --format sarif --output trivy-fs.sarif .
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always() && github.event_name == 'push'
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+  images:
+    name: Build images, scan, SBOM
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          docker build -t busplus-api:ci --build-arg APP_VERSION="ci-${GITHUB_SHA::7}" .
+          docker build -t busplus-web:ci --build-arg APP_VERSION="ci-${GITHUB_SHA::7}" frontend
+      - name: Vulnerability gate (fixable HIGH/CRITICAL fail the build)
+        run: |
+          for img in busplus-api:ci busplus-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$img"
+          done
+      - name: SBOM (CycloneDX + SPDX)
+        run: |
+          mkdir sbom
+          for img in busplus-api busplus-web; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" "$TRIVY_IMAGE" image \
+              --format cyclonedx --output "/out/$img.cdx.json" "$img:ci"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" "$TRIVY_IMAGE" image \
+              --format spdx-json --output "/out/$img.spdx.json" "$img:ci"
+          done
+          ls -l sbom
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom/
+
+  e2e:
+    name: End-to-end (docker compose + smoke test)
+    runs-on: ubuntu-24.04
+    needs: [test]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Throwaway .env with random values
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "SECRET_KEY=$(openssl rand -hex 32)"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 12)"
+            echo "APP_VERSION=ci-${GITHUB_SHA::7}"
+          } > .env
+      - run: docker compose up -d --build db seed api web prometheus
+      - run: python3 scripts/smoke_test.py http://127.0.0.1:8080/api
+      - name: SLO rules evaluate on real traffic
+        run: |
+          sleep 45
+          curl -s 'http://127.0.0.1:9090/api/v1/query?query=busplus:requests:rate5m' | tee prom.json
+          python3 -c "import json; r=json.load(open('prom.json'))['data']['result']; assert r, 'no SLI data'"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down -v

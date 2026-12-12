@@ -1,21 +1,128 @@
+# Full local stack:  cp .env.example .env  &&  docker compose up -d --build
+#   web (UI + /api proxy)  http://localhost:8080
+#   api (Swagger)          http://localhost:8000/docs
+#   grafana                http://localhost:3000
+#   prometheus             http://localhost:9090
+name: busplus
+
+x-api-env: &api-env
+  ENVIRONMENT: local
+  DB_URL: postgresql+asyncpg://${POSTGRES_USER:-busplus}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-busplus}
+  SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+  APP_VERSION: ${APP_VERSION:-local}
+  LOG_LEVEL: INFO
+
 services:
   db:
-    image: postgres
-    restart: always
+    image: postgres:19
+    restart: unless-stopped
     environment:
-      POSTGRES_PASSWORD: password
-      POSTGRES_USER: busplus
-      POSTGRES_DB: busplus
+      POSTGRES_USER: ${POSTGRES_USER:-busplus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-busplus}
     ports:
-      - 5432:5432
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: creates the schema and loads the Szeged GTFS feed (idempotent).
+  seed:
+    build: { context: ., args: { APP_VERSION: "${APP_VERSION:-local}" } }
+    image: busplus-api:${APP_VERSION:-local}
+    command: ["python", "-m", "backend.scripts.zip_to_db"]
+    environment: *api-env
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: busplus-api:${APP_VERSION:-local}
+    restart: unless-stopped
+    environment: *api-env
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      seed: { condition: service_completed_successfully }
+    healthcheck:
+      # Readiness, so compose (and the busplus_db_up metric) notice a database outage.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  web:
+    build: { context: ./frontend, args: { APP_VERSION: "${APP_VERSION:-local}" } }
+    image: busplus-web:${APP_VERSION:-local}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:8000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api: { condition: service_healthy }
+
+  prometheus:
+    image: prom/prometheus:v3.8.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./deploy/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/rules:/etc/prometheus/rules:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+
+  loki:
+    image: grafana/loki:3.6.0
+    restart: unless-stopped
+    # The fresh named volume is root-owned; Loki's default uid cannot write it.
+    user: "0"
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - lokidata:/loki
+
+  alloy:
+    image: grafana/alloy:v1.12.0
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
+    volumes:
+      - ./deploy/monitoring/loki/alloy.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/busplus.json
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    depends_on: [prometheus, loki]
 
   adminer:
-    image: adminer
-    restart: always
+    image: adminer:5
+    profiles: ["tools"]
     ports:
-      - 8080:8080
+      - "127.0.0.1:8081:8080"
 
 volumes:
   pgdata:
+  promdata:
+  lokidata:
+  grafanadata:

@@ -1,0 +1,37 @@
+# Environment-independent desired state. overlays/dev and overlays/prod set
+# the namespace, image tags, replica counts and environment config.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: busplus
+    includeSelectors: false
+
+resources:
+  - postgres.yaml
+  - seed-job.yaml
+  - api.yaml
+  - web.yaml
+  - backup.yaml
+  - networkpolicy.yaml
+
+configMapGenerator:
+  - name: busplus-config
+    literals:
+      - ENVIRONMENT=dev
+      - LOG_LEVEL=INFO
+      - LOG_JSON=true
+      - ALLOW_BACKDATED_REPORTS=false
+      - DB_POOL_SIZE=5
+  - name: busplus-backup-script
+    files:
+      - backup.sh
+
+images:
+  - name: busplus-api
+    newName: ghcr.io/viktor503/busplus-api
+    newTag: latest
+  - name: busplus-web
+    newName: ghcr.io/viktor503/busplus-web
+    newTag: latest

@@ -1,0 +1,51 @@
+# prod: changes only when a release tag (vX.Y.Z) is promoted. The promote
+# workflow rewrites the image tags below after a manual approval.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: busplus-prod
+
+resources:
+  - ../../base
+  - pdb.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/environment: prod
+    includeSelectors: false
+
+configMapGenerator:
+  - name: busplus-config
+    behavior: merge
+    literals:
+      - ENVIRONMENT=prod
+      - LOG_LEVEL=INFO
+      - ALLOW_BACKDATED_REPORTS=false
+      - DB_POOL_SIZE=10
+
+replicas:
+  - name: busplus-api
+    count: 2
+  - name: busplus-web
+    count: 2
+
+patches:
+  - target: { kind: Service, name: busplus-web }
+    patch: |-
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30081
+  - target: { kind: Deployment, name: busplus-api }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: { cpu: 200m, memory: 192Mi }
+          limits: { memory: 512Mi }
+
+images:
+  - name: busplus-api
+    newName: ghcr.io/viktor503/busplus-api
+    newTag: latest
+  - name: busplus-web
+    newName: ghcr.io/viktor503/busplus-web
+    newTag: latest

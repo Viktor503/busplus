@@ -1,0 +1,15 @@
+group busplus-alerts
+  alerting  BusplusErrorBudgetFastBurn               health=ok state=inactive
+  alerting  BusplusErrorBudgetSlowBurn               health=ok state=inactive
+  alerting  BusplusLatencySLOBreach                  health=ok state=inactive
+  alerting  BusplusApiDown                           health=ok state=inactive
+  alerting  BusplusDatabaseDown                      health=ok state=inactive
+group busplus-sli
+  recording busplus:requests:rate5m                  health=ok state=-
+  recording busplus:error_ratio:rate5m               health=ok state=-
+  recording busplus:error_ratio:rate30m              health=ok state=-
+  recording busplus:error_ratio:rate1h               health=ok state=-
+  recording busplus:error_ratio:rate6h               health=ok state=-
+  recording busplus:latency_good_ratio:rate5m        health=ok state=-
+  recording busplus:latency_good_ratio:rate30m       health=ok state=-
+  recording busplus:latency_p95_seconds:5m           health=ok state=-

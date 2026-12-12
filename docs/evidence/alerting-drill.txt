@@ -1,0 +1,16 @@
+# Alerting drill (docker compose): database outage under load
+[12:27:39] baseline  error_ratio:rate5m = [('compose', '', '0')]
+[12:27:40] baseline  busplus_db_up      = [('compose', '', '1')]
+[12:27:40] STOP database (docker compose stop db)
+[12:28:00] db_up=[('compose', '', '0')]  ALERTS=[]
+[12:28:21] db_up=[('compose', '', '0')]  ALERTS=[('BusplusDatabaseDown', 'pending', '1')]
+[12:28:41] db_up=[('compose', '', '0')]  ALERTS=[('BusplusDatabaseDown', 'pending', '1')]
+[12:29:01] db_up=[('compose', '', '0')]  ALERTS=[('BusplusDatabaseDown', 'pending', '1')]
+[12:29:21] db_up=[('compose', '', '0')]  ALERTS=[('BusplusDatabaseDown', 'firing', '1')]
+[12:29:42] db_up=[('compose', '', '0')]  ALERTS=[('BusplusDatabaseDown', 'firing', '1')]
+[12:29:42] error_ratio:rate5m during outage = [('compose', '', '0.004603011992593553')]
+[12:29:42] START database
+[12:30:02] db_up=[('compose', '', '1')]  ALERTS=[('BusplusDatabaseDown', 'firing', '1')]  readyz=200
+[12:30:23] db_up=[('compose', '', '1')]  ALERTS=[]  readyz=200
+[12:30:43] db_up=[('compose', '', '1')]  ALERTS=[]  readyz=200
+[12:31:03] db_up=[('compose', '', '1')]  ALERTS=[]  readyz=200

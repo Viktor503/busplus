@@ -1,5 +1,6 @@
-from sqlalchemy import String, Integer, Date
+from sqlalchemy import Date, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
+
 from .base import Base
 
 
@@ -9,6 +10,7 @@ class Calendar(Base):
     File: calendar.txt (Conditionally Required)
     Primary key: service_id
     """
+
     __tablename__ = "calendar"
 
     service_id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -30,6 +32,7 @@ class CalendarDate(Base):
     File: calendar_dates.txt (Conditionally Required)
     Primary key: (service_id, date)
     """
+
     __tablename__ = "calendar_dates"
 
     service_id: Mapped[str] = mapped_column(String, primary_key=True)

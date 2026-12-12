@@ -1,28 +1,20 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine, AsyncSession
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
-from pydantic import BaseModel
-from datetime import timedelta
-import os
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..dependencies import (
-    get_password_hash,
-    verify_password,
-    create_access_token,
-    get_current_user,
-    settings,
-    ACCESS_TOKEN_EXPIRE_MINUTES,
-)
 from ..db.models.user import User
+from ..db.session import get_session
+from ..dependencies import create_access_token, get_current_user, get_password_hash, verify_password
+from ..observability import AUTH_FAILURES
 
-router = APIRouter()
+router = APIRouter(tags=["users"])
 
 
-# Pydantic Models
 class UserRegister(BaseModel):
-    email: str
-    password: str
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=6, max_length=128)
 
 
 class UserLogin(BaseModel):
@@ -31,12 +23,11 @@ class UserLogin(BaseModel):
 
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     email: str
     admin: bool
-
-    class Config:
-        from_attributes = True
 
 
 class TokenResponse(BaseModel):
@@ -50,146 +41,52 @@ class CurrentUserResponse(BaseModel):
     authenticated: bool
 
 
-# Database helper
-async def get_db_session():
-    """Get database session"""
-    engine = create_async_engine(settings.db_url, echo=False)
-    async_session = async_sessionmaker(engine, expire_on_commit=False)
-    async with async_session() as session:
-        yield session
-    await engine.dispose()
-
-
-@router.post("/register", tags=["users"], response_model=TokenResponse)
-async def register(user_data: UserRegister):
-    """Register a new user"""
-    engine = create_async_engine(settings.db_url, echo=False)
-    async_session = async_sessionmaker(engine, expire_on_commit=False)
-    
-    async with async_session() as session:
-        # Check if user already exists
-        result = await session.execute(select(User).where(User.email == user_data.email))
-        existing_user = result.scalars().first()
-        
-        if existing_user:
-            await engine.dispose()
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Email already registered"
-            )
-        
-        # Create new user
-        hashed_password = get_password_hash(user_data.password)
-        new_user = User(
-            email=user_data.email,
-            password_hash=hashed_password,
-            admin=False
-        )
-        
-        session.add(new_user)
-        await session.commit()
-        await session.refresh(new_user)
-        
-        # Create access token
-        access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-        access_token = create_access_token(
-            data={"sub": new_user.email},
-            expires_delta=access_token_expires
-        )
-        
-        await engine.dispose()
-        
-        return {
-            "access_token": access_token,
-            "token_type": "bearer",
-            "user": UserResponse.from_orm(new_user)
-        }
-
-
-@router.post("/login", tags=["users"], response_model=TokenResponse)
-async def login(form_data: OAuth2PasswordRequestForm = Depends()):
-    """Login user and return JWT token (OAuth2 form data)"""
-    engine = create_async_engine(settings.db_url, echo=False)
-    async_session = async_sessionmaker(engine, expire_on_commit=False)
-    
-    async with async_session() as session:
-        # Find user by email (using username field from form)
-        result = await session.execute(select(User).where(User.email == form_data.username))
-        user = result.scalars().first()
-        
-        if not user or not verify_password(form_data.password, user.password_hash):
-            await engine.dispose()
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        
-        # Create access token
-        access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-        access_token = create_access_token(
-            data={"sub": user.email},
-            expires_delta=access_token_expires
-        )
-        
-        await engine.dispose()
-        
-        return {
-            "access_token": access_token,
-            "token_type": "bearer",
-            "user": UserResponse.from_orm(user)
-        }
-
-
-@router.post("/login/json", tags=["users"], response_model=TokenResponse)
-async def login_json(user_data: UserLogin):
-    """Login user and return JWT token (JSON body)"""
-    engine = create_async_engine(settings.db_url, echo=False)
-    async_session = async_sessionmaker(engine, expire_on_commit=False)
-    
-    async with async_session() as session:
-        # Find user by email
-        result = await session.execute(select(User).where(User.email == user_data.email))
-        user = result.scalars().first()
-        
-        if not user or not verify_password(user_data.password, user.password_hash):
-            await engine.dispose()
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        
-        # Create access token
-        access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-        access_token = create_access_token(
-            data={"sub": user.email},
-            expires_delta=access_token_expires
-        )
-        
-        await engine.dispose()
-        
-        return {
-            "access_token": access_token,
-            "token_type": "bearer",
-            "user": UserResponse.from_orm(user)
-        }
-
-
-@router.get("/me", tags=["users"], response_model=CurrentUserResponse)
-async def read_user_me(current_user: dict = Depends(get_current_user)):
-    """Get current authenticated user info"""
+def _token_response(user: User) -> dict:
     return {
-        "email": current_user["email"],
-        "authenticated": True
+        "access_token": create_access_token({"sub": user.email}),
+        "token_type": "bearer",
+        "user": UserResponse.model_validate(user),
     }
 
 
-@router.get("/users/", tags=["users"])
-async def read_users():
-    return [{"username": "Rick"}, {"username": "Morty"}]
+async def _authenticate(session: AsyncSession, email: str, password: str) -> User:
+    user = (await session.execute(select(User).where(User.email == email))).scalars().first()
+    if not user or not verify_password(password, user.password_hash):
+        AUTH_FAILURES.labels(reason="bad_credentials").inc()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
 
 
-@router.get("/users/{username}", tags=["users"])
-async def read_user(username: str):
-    return {"username": username}
+@router.post("/register", response_model=TokenResponse)
+async def register(user_data: UserRegister, session: AsyncSession = Depends(get_session)):
+    existing = await session.execute(select(User).where(User.email == user_data.email))
+    if existing.scalars().first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
+
+    user = User(email=user_data.email, password_hash=get_password_hash(user_data.password), admin=False)
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    return _token_response(user)
+
+
+@router.post("/login", response_model=TokenResponse)
+async def login(
+    form_data: OAuth2PasswordRequestForm = Depends(), session: AsyncSession = Depends(get_session)
+):
+    """OAuth2 form login (used by Swagger UI); `username` is the email."""
+    return _token_response(await _authenticate(session, form_data.username, form_data.password))
+
+
+@router.post("/login/json", response_model=TokenResponse)
+async def login_json(user_data: UserLogin, session: AsyncSession = Depends(get_session)):
+    return _token_response(await _authenticate(session, user_data.email, user_data.password))
+
+
+@router.get("/me", response_model=CurrentUserResponse)
+async def read_user_me(current_user: dict = Depends(get_current_user)):
+    return {"email": current_user["email"], "authenticated": True}

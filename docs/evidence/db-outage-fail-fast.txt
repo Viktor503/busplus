@@ -1,0 +1,6 @@
+# Fail-fast check after adding connect_args={"timeout": 3} (backend/app/db/session.py).
+# Before: requests hung until the client gave up (status 0 = client timeout in load-test-db-outage.txt).
+GET /bus-management/1 during DB outage: 500 in 3.007926s
+GET /bus-management/1 during DB outage: 500 in 3.006517s
+GET /bus-management/1 during DB outage: 500 in 3.005951s
+after DB restart: 200 in 0.055319s

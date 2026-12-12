@@ -1,0 +1,81 @@
+# Security scan evidence - 2026-12-12 12:24 UTC (local run, same tools/versions as CI)
+
+$ gitleaks git --redact .   (full history, zricethezav/gitleaks:v8.30.1)
+12:24PM INF 7 commits scanned.
+12:24PM INF scanned ~333772 bytes (333.77 KB) in 605ms
+12:24PM INF no leaks found
+
+$ trivy fs --scanners vuln --severity HIGH,CRITICAL .   (aquasec/trivy:0.77.0)
+
+Report Summary
+
+┌─────────┬──────┬─────────────────┐
+│ Target  │ Type │ Vulnerabilities │
+├─────────┼──────┼─────────────────┤
+│ uv.lock │  uv  │        0        │
+└─────────┴──────┴─────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+
+$ trivy config --severity HIGH,CRITICAL --exit-code 1 .
+
+Report Summary
+
+┌───────────────────────────────────────────┬────────────┬───────────────────┐
+│                  Target                   │    Type    │ Misconfigurations │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ Dockerfile                                │ dockerfile │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/argocd/apps/busplus-dev.yaml       │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/argocd/apps/busplus-prod.yaml      │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/argocd/apps/monitoring.yaml        │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/argocd/apps/project.yaml           │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/argocd/root.yaml                   │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/base/api.yaml                      │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/base/backup.yaml                   │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/base/networkpolicy.yaml            │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/base/postgres.yaml                 │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/base/seed-job.yaml                 │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/base/web.yaml                      │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/monitoring/k8s/prometheusrule.yaml │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/monitoring/k8s/servicemonitor.yaml │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ deploy/overlays/prod/pdb.yaml             │ kubernetes │         0         │
+├───────────────────────────────────────────┼────────────┼───────────────────┤
+│ frontend/Dockerfile                       │ dockerfile │         0         │
+└───────────────────────────────────────────┴────────────┴───────────────────┘
+Legend:
+- '-': Not scanned
+- '0': Clean (no security findings detected)
+
+exit code: 0
+
+$ trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 busplus-api
+│ busplus-api:scan (debian 13.8)                                                   │   debian   │        0        │    -    │
+exit code: 0
+
+$ trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 busplus-web
+│ busplus-web:scan (alpine 3.23.4) │ alpine │        0        │    -    │
+exit code: 0
+
+$ kubeconform -strict (rendered overlays + Argo CD apps)
+Summary: 14 resources found parsing deploy/overlays/dev - Valid: 14, Invalid: 0, Errors: 0, Skipped: 0
+Summary: 15 resources found parsing deploy/overlays/prod - Valid: 15, Invalid: 0, Errors: 0, Skipped: 0
+Summary: 3 resources found parsing deploy/monitoring - Valid: 3, Invalid: 0, Errors: 0, Skipped: 0
+
+$ actionlint
+no issues

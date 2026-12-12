@@ -1,11 +1,10 @@
-
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker
+import asyncio
 import os
+
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from ..app.db.models.base import Base
 
-import asyncio
 
 def create_all_tables():
 
@@ -27,6 +26,7 @@ def create_all_tables():
 
     asyncio.run(create_tables())
 
+
 def nuke_all_tables():
     # Load database URL from environment variable
     DATABASE_URL = os.getenv("DB_URL")
@@ -46,7 +46,7 @@ def nuke_all_tables():
 
     asyncio.run(drop_tables())
 
+
 if __name__ == "__main__":
     nuke_all_tables()
     create_all_tables()
-    

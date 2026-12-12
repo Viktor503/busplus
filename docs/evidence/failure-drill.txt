@@ -1,0 +1,30 @@
+=== 1. API pod killed under load (busplus-prod, 2 replicas) ===
+[12:17:54] deleting pod busplus-api-f55f6874c-5gpqs (no grace period, like a node crash)
+pod "busplus-api-f55f6874c-5gpqs" force deleted from busplus-prod namespace
+[12:18:14] pods 20 s later:
+NAME READY STATUS AGE
+busplus-api-f55f6874c-lrmfj 1/1 Running 7m19s
+busplus-api-f55f6874c-vczrk 1/1 Running 20s
+duration      60s
+requests      5373  (89.3/s)
+failed        0  (5xx or connection error)
+success ratio 100.0000%
+status codes  200=5288, 201=85
+
+=== 2. database pod killed ===
+[12:18:49] deleting busplus-db-0
+pod "busplus-db-0" deleted from busplus-prod namespace
+[12:18:54] /readyz=200  db pod: Running
+[12:18:59] /readyz=200  db pod: Running
+[12:19:04] /readyz=200  db pod: Running
+duration      90s
+requests      3907  (43.3/s)
+failed        2  (5xx or connection error)
+success ratio 99.9488%
+status codes  200=3850, 201=55, 500=2
+failures/s    t+12s:2  (window 1s)
+[12:20:09] API restarts during the DB outage (liveness does not depend on the DB):
+POD                           RESTARTS
+busplus-api-f55f6874c-lrmfj   0
+busplus-api-f55f6874c-vczrk   0
+All smoke checks passed.

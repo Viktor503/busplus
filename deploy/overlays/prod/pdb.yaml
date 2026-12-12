@@ -1,0 +1,10 @@
+# Voluntary disruptions (node drain, cluster upgrade) keep one API pod serving.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: busplus-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: busplus-api

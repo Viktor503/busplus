@@ -13,13 +13,13 @@ import asyncio
 import random
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Tuple
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import requests
 
 # Add the project to path for database access
-sys.path.insert(0, "/home/vektor/programs/progrendszerek/busplus")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import distinct, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -32,8 +32,8 @@ from backend.app.dependencies import settings
 
 @dataclass
 class RouteProfile:
-    trip_ids: List[str]
-    stop_ids: List[str]
+    trip_ids: list[str]
+    stop_ids: list[str]
     mean_delay: int
     std_delay: int
 
@@ -52,8 +52,8 @@ class DelayTester:
         self.num_delays_per_user = num_delays_per_user
         self.mean_delay = mean_delay
         self.std_delay = std_delay
-        self.users: List[Tuple[str, str, str]] = []
-        self.route_profiles: Dict[str, RouteProfile] = {}
+        self.users: list[tuple[str, str, str]] = []
+        self.route_profiles: dict[str, RouteProfile] = {}
 
     def create_user(self, user_num: int) -> bool:
         email = f"testuser{user_num}@test.com"
@@ -133,7 +133,7 @@ class DelayTester:
     def _route_std_delay(self, route_id: str) -> int:
         return max(1, self.std_delay + random.randint(-20, 20))
 
-    def _generate_delays_for_route(self, route_id: str, count: int) -> List[int]:
+    def _generate_delays_for_route(self, route_id: str, count: int) -> list[int]:
         profile = self.route_profiles[route_id]
         delays = []
         for _ in range(count):
@@ -142,7 +142,7 @@ class DelayTester:
         return delays
 
     def report_delay(self, token: str, delay_seconds: int, trip_id: str, route_id: str, stop_id: str) -> bool:
-        current_time = datetime.now(timezone.utc).replace(tzinfo=None)
+        current_time = datetime.now(UTC).replace(tzinfo=None)
         planned_arrival = current_time - timedelta(seconds=delay_seconds)
 
         try:
@@ -185,7 +185,7 @@ class DelayTester:
         total_reported = 0
         route_ids = list(self.route_profiles.keys())
 
-        for user_idx, (email, password, token) in enumerate(self.users, 1):
+        for user_idx, (email, _password, token) in enumerate(self.users, 1):
             route_id = random.choice(route_ids)
             profile = self.route_profiles[route_id]
             selected_stops = random.sample(profile.stop_ids, k=min(3, len(profile.stop_ids)))
@@ -224,9 +224,7 @@ class DelayTester:
                 route_ids = [row[0] for row in route_result.all()]
 
                 for route_id in route_ids:
-                    trip_result = await session.execute(
-                        select(Trip.trip_id).where(Trip.route_id == route_id)
-                    )
+                    trip_result = await session.execute(select(Trip.trip_id).where(Trip.route_id == route_id))
                     trip_ids = [row[0] for row in trip_result.all()]
 
                     stop_result = await session.execute(

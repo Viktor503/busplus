@@ -1,5 +1,6 @@
-from sqlalchemy import String, Integer, Float, ForeignKey
+from sqlalchemy import Float, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from .base import Base
 
 
@@ -9,6 +10,7 @@ class Stop(Base):
     File: stops.txt (Conditionally Required)
     Primary key: stop_id
     """
+
     __tablename__ = "stops"
 
     stop_id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -22,15 +24,11 @@ class Stop(Base):
     stop_url: Mapped[str | None] = mapped_column(String, nullable=True)
     # 0/None=Stop, 1=Station, 2=Entrance/Exit, 3=Generic Node, 4=Boarding Area
     location_type: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
-    parent_station: Mapped[str | None] = mapped_column(
-        String, ForeignKey("stops.stop_id"), nullable=True
-    )
+    parent_station: Mapped[str | None] = mapped_column(String, ForeignKey("stops.stop_id"), nullable=True)
     stop_timezone: Mapped[str | None] = mapped_column(String, nullable=True)
     # 0/None=no info, 1=some accessible, 2=not accessible
     wheelchair_boarding: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    level_id: Mapped[str | None] = mapped_column(
-        String, ForeignKey("levels.level_id"), nullable=True
-    )
+    level_id: Mapped[str | None] = mapped_column(String, ForeignKey("levels.level_id"), nullable=True)
     platform_code: Mapped[str | None] = mapped_column(String, nullable=True)
     # 0=via station pathways, 1=direct street access
     stop_access: Mapped[int | None] = mapped_column(Integer, nullable=True)

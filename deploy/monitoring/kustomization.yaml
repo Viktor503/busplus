@@ -1,0 +1,19 @@
+# BusPlus monitoring objects for the kube-prometheus-stack in namespace
+# "monitoring": scrape config, SLO rules and the Grafana dashboard. The rules
+# and the dashboard JSON are the same files docker compose uses.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+
+resources:
+  - k8s/servicemonitor.yaml
+  - k8s/prometheusrule.yaml
+
+configMapGenerator:
+  - name: busplus-dashboard
+    files:
+      - grafana/dashboards/busplus.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"  # picked up by the Grafana sidecar

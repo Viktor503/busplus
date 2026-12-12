@@ -1,23 +1,58 @@
 [project]
 name = "busplus"
-version = "0.1.0"
-description = "Add your description here"
+version = "1.0.0"
+description = "Szeged bus timetable (GTFS) with crowd-sourced delay reports"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.14"
 dependencies = [
-    "asyncio>=4.0.0",
+    "argon2-cffi>=23.1.0",
     "asyncpg>=0.31.0",
     "fastapi[standard]>=0.135.2",
-    "pandas>=3.0.1",
+    "prometheus-client>=0.21.0",
     "pydantic>=2.12.5",
     "pydantic-settings>=2.13.1",
+    "pyjwt>=2.10.0",
     "sqlalchemy[asyncio]>=2.0.48",
-    "python-jose[cryptography]>=3.3.0",
-    "passlib[argon2]>=1.7.4",
-    "python-multipart>=0.0.6",
-    "PyJWT>=2.8.0",
-    "aiosqlite>=0.22.1",
-    "requests>=2.33.1",
+    "tzdata>=2025.1",  # ZoneInfo data on systems without one (Windows, distroless)
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "pytest-cov>=6.0",
+    "requests>=2.33.1",
+    "ruff>=0.8",
+]
+
 [tool.fastapi]
 entrypoint = "backend.app.main:app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["backend"]
+omit = ["backend/scripts/db_setup_functions.py"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["frontend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = [
+    "B008",  # FastAPI's Depends() in argument defaults is the documented pattern
+    "S101",  # assert is how pytest works
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106"]       # test passwords are fixtures, not secrets
+"scripts/**" = ["S311", "S105"]     # random load generation, demo credentials
+"backend/app/db/models/**" = ["F821"]  # string forward references between models
+"scripts/{gen_dashboard,slo_report}.py" = ["E501"]  # PromQL reads better unbroken

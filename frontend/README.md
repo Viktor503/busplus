@@ -1,24 +1,13 @@
 # BusPlus frontend
 
-Statikus frontend a BusPlus alkalmazáshoz.
+Statikus frontend (HTML + CSS + natív ES modulok, build lépés nélkül).
 
-## Fájlok
+| Fájl | Szerep |
+|---|---|
+| `index.html`, `styles.css`, `app.js`, `lib/` | a felület |
+| `Dockerfile`, `nginx.conf.template` | éles kiszolgálás: nginx (nem root), a `/api/*` kéréseket az API-hoz proxyzza (`API_UPSTREAM`) |
+| `dev_server.py` | helyi fejlesztői szerver SPA-fallbackkel (http://127.0.0.1:5173) |
 
-- `index.html` - main UI
-- `styles.css` - stílusok
-- `app.js` - kliens logika
-- `dev_server.py` - egyszerű helyi dev szerver SPA fallbackkel
-
-## Indítás
-
-```bash
-cd frontend
-python3 dev_server.py
-```
-
-Frontend: http://127.0.0.1:5173
-
-## Backend kapcsolat
-
-- A frontend alapból a `http://127.0.0.1:8000` API-t hívja.
-- Login/register a backend auth endpointokra megy (`/register`, `/login`).
+Az API címe (`lib/config.js`): a :5173-as fejlesztői szerverről `http://127.0.0.1:8000`, minden más
+esetben (compose, Kubernetes) ugyanarról az originről `/api`. Így nincs CORS, és nincs környezetenként
+eltérő build.

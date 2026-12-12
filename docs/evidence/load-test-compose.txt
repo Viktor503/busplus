@@ -1,0 +1,5 @@
+duration      240s
+requests      16294  (67.8/s)
+failed        0  (5xx or connection error)
+success ratio 100.0000%
+status codes  200=16063, 201=231
