@@ -8,7 +8,7 @@
 | `busplus_http_request_duration_seconds` | histogram | method, route | késleltetés, a 0,3 s bucket → latency SLI |
 | `busplus_http_requests_in_progress` | gauge | – | telítettség |
 | `busplus_delay_reports_total` | counter | – | üzleti forgalom: késésjelzések |
-| `busplus_reported_delay_seconds` | histogram | – | a jelentett késések eloszlása (üzleti metrika) |
+| `busplus_reported_delay_seconds` | histogram | – | a jelentett késések eloszlása, negatív = korai érkezés (üzleti metrika) |
 | `busplus_auth_failures_total` | counter | reason | rossz jelszó, lejárt/hamis/hiányzó token |
 | `busplus_db_up` | gauge | – | a readiness-ellenőrzés DB-eredménye |
 | `busplus_build_info` | gauge | version, environment | melyik verzió fut hol (kiadás és rollback nyoma) |
@@ -34,6 +34,11 @@ Soronként egy JSON-objektum stdout-ra (`LOG_JSON=true`):
 - Compose: az Alloy gyűjti a konténernaplókat a Lokiba, a `level` címkével. Grafana → BusPlus dashboard →
   "Naplók" panel, vagy Explore: `{service="api"} | json | status >= 500`.
 - Kubernetes: `kubectl -n busplus-prod logs -l app.kubernetes.io/name=busplus-api` (lásd ADR-7).
+
+A terheléses és tesztadatok késései nem egyenletes vagy normális eloszlásúak, hanem a valósághoz
+hasonlóan ferdék (`scripts/delay_model.py`): ~15% korai érkezés (−Exp, átlag 60 s, legfeljebb 5 perc), a
+többi +Exp eloszlású, vonalanként eltérő átlaggal (75–300 s), 30 percnél levágott hosszú farokkal. Mért
+eredmény 312 jelzésen: 14,4% korai, medián 85 s, átlagos késés 191 s, p90 441 s, maximum 21 perc.
 
 ## Dashboard
 

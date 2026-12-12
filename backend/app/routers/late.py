@@ -22,6 +22,12 @@ router = APIRouter(prefix="/delays", tags=["delays"])
 # Planned times come from the GTFS timetable, which is local Budapest time.
 FEED_TZ = ZoneInfo("Europe/Budapest")
 
+# A bus may arrive early, so a negative delay is valid (-180 = 3 minutes
+# early). Outside this window the report is almost certainly for the wrong
+# departure (e.g. tomorrow's, or one from hours ago) and is refused.
+MAX_EARLY_SECONDS = 15 * 60
+MAX_LATE_SECONDS = 3 * 60 * 60
+
 
 def to_feed_local(dt: datetime) -> datetime:
     """Naive datetimes are taken as Budapest local; aware ones are converted."""
@@ -83,12 +89,23 @@ async def _store_report(session: AsyncSession, email: str, data: DelayReport, no
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stop not found")
 
     planned = to_feed_local(data.planned_arrival)
+    delay_seconds = int((now - planned).total_seconds())
+    if delay_seconds < -MAX_EARLY_SECONDS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Departure is more than {MAX_EARLY_SECONDS // 60} minutes away",
+        )
+    if delay_seconds > MAX_LATE_SECONDS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Departure was more than {MAX_LATE_SECONDS // 3600} hours ago",
+        )
     report = Late(
         trip_id=trip.trip_id,
         route_id=data.route_id,
         stop_id=data.stop_id,
         planned_arrival=planned,
-        delay_seconds=int((now - planned).total_seconds()),
+        delay_seconds=delay_seconds,
         user_id=user.id,
         reported_at=now,
     )
@@ -96,7 +113,7 @@ async def _store_report(session: AsyncSession, email: str, data: DelayReport, no
     await session.commit()
     await session.refresh(report)
     DELAY_REPORTS.inc()
-    REPORTED_DELAY.observe(max(report.delay_seconds, 0))
+    REPORTED_DELAY.observe(report.delay_seconds)
     return report
 
 
@@ -106,8 +123,9 @@ async def report_delay(
     current_user: Annotated[dict, Depends(get_current_user)],
     session: AsyncSession = Depends(get_session),
 ):
-    """Report that the bus has not arrived yet: delay = now - planned arrival
-    (both in Europe/Budapest local time). Authenticated users only."""
+    """Report that the bus arrives now: delay = now - planned arrival (both in
+    Europe/Budapest local time). Negative = early, allowed up to 15 minutes.
+    Authenticated users only."""
     return await _store_report(session, current_user["email"], delay_data, now_feed_local())
 
 

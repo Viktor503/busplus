@@ -25,6 +25,7 @@ Smoke: `route list`, `directions of a route`, `stops in a direction`, `departure
 | Regisztráció | `POST /register` | `test_register_login_report_and_aggregate` |
 | Bejelentkezés (OAuth2 form és JSON) | `POST /login`, `POST /login/json` | ugyanaz |
 | Késés jelzése (késés = most − menetrend, Budapest-időben) | `POST /delays/report` | `test_report_uses_server_clock_in_budapest_time` |
+| Korai érkezés = negatív késés (pl. −3 perc), legfeljebb 15 perccel a menetrend előtt | `POST /delays/report` | `test_early_arrival_is_a_negative_delay`, `test_early_report_through_the_live_endpoint` |
 | Időzóna-helyes számítás | `POST /delays/report-with-time` | `test_aware_timestamps_are_converted_to_budapest_local` |
 | Megjelenik a megálló táblázatában | `GET /delays/stop/{stop}` | `test_register_login_report_and_aggregate` |
 | Statisztika járatra/vonalra/megállóra | `GET /delays/aggregate/...` | ugyanaz + `test_ids_containing_a_slash_work_in_paths` |
@@ -47,6 +48,7 @@ Smoke: `register`, `login`, `report a delay`, `report counted in aggregate`.
 | Nem létező járat/vonal/megálló | 404 (korábban 500 volt!) | javítja | `test_unknown_references_are_404_not_500` |
 | Ütköző adat (admin: létező ID) | 409 | – | `test_admin_stop_crud` |
 | Visszadátumozott jelzés prodban | 403 | – | `test_backdated_reports_can_be_disabled` |
+| Jelzés >15 perccel indulás előtt vagy >3 órával utána (rossz indulásra kattintott) | 422 | másik indulást választ | `test_reports_far_from_the_planned_time_are_refused` |
 
 Smoke: `report without login is refused (401)`, `wrong password is refused (401)`, `unknown trip is a 404, not a 500`.
 

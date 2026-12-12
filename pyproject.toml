@@ -52,7 +52,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106"]       # test passwords are fixtures, not secrets
+"tests/**" = ["S105", "S106", "S311"]  # test passwords are fixtures; seeded RNG for the delay model
 "scripts/**" = ["S311", "S105"]     # random load generation, demo credentials
 "backend/app/db/models/**" = ["F821"]  # string forward references between models
 "scripts/{gen_dashboard,slo_report}.py" = ["E501"]  # PromQL reads better unbroken

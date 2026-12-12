@@ -1,7 +1,7 @@
 """User flow 3 (error and recovery paths): the API refuses bad input with a
 clear 4xx and the client can recover (log in again, fix the request)."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from backend.app.dependencies import create_access_token
 
@@ -18,8 +18,9 @@ async def test_reporting_without_login_is_refused_then_succeeds_after_login(clie
     # Recovery: the user registers / logs in and retries the same request.
     r = await client.post("/register", json={"email": "retry@test.local", "password": "retry-123"})
     token = r.json()["access_token"]
-    r = await client.post("/delays/report", json=REPORT, headers=auth(token))
-    assert r.status_code == 201
+    just_now = {**REPORT, "planned_arrival": (datetime.now(UTC) - timedelta(minutes=2)).isoformat()}
+    r = await client.post("/delays/report", json=just_now, headers=auth(token))
+    assert r.status_code == 201, r.text
 
 
 async def test_tampered_token_is_refused(client, user_token):

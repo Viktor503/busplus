@@ -349,16 +349,21 @@ function minuteToken(dep, today, delay) {
   return span;
 }
 
+const MAX_EARLY_MINUTES = 15;
+
 async function reportDelay(dep, today) {
   if (!currentUser) return openAuth();
   const now = feedNow();
   const plannedSecs = gtfsSeconds(dep.departure_time);
-  if (plannedSecs > now.seconds) {
-    alert(`Ez az indulás (${dep.departure_time.slice(0, 5)}) még nem esedékes, így nem jelezhető késés.`);
+  // Early arrivals are reportable (negative delay), but only close to the
+  // planned time; the API enforces the same 15 minute limit.
+  if (plannedSecs - now.seconds > MAX_EARLY_MINUTES * 60) {
+    alert(`Ez az indulás (${dep.departure_time.slice(0, 5)}) még több mint ${MAX_EARLY_MINUTES} perc múlva esedékes.`);
     return;
   }
   const late = Math.round((now.seconds - plannedSecs) / 60);
-  if (!confirm(`Késés jelzése: ${routeById(dep.route_id)?.route_short_name} ${dep.departure_time.slice(0, 5)} — a busz most érkezett (${late} perc késés)?`)) return;
+  const what = late > 0 ? `${late} perc késés` : late < 0 ? `${-late} perccel korábban` : "pontosan";
+  if (!confirm(`Érkezés jelzése: ${routeById(dep.route_id)?.route_short_name} ${dep.departure_time.slice(0, 5)} — a busz most érkezett (${what})?`)) return;
   try {
     await api("/delays/report", {
       method: "POST",

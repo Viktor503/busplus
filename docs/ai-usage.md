@@ -16,7 +16,7 @@ teszteltem, és a döntéseket (`docs/decisions.md`) a rendszer igényei alapjá
 
 Az alapelv: **AI által írt állítást csak futtatott bizonyíték alapján fogadok el.**
 
-1. **Tesztek a valódi adatbázissal.** A 38 pytest-teszt Postgres ellen fut, nem mockkal. Egy AI-generált
+1. **Tesztek a valódi adatbázissal.** A 44 pytest-teszt Postgres ellen fut, nem mockkal. Egy AI-generált
    tesztnél azt is meg kell nézni, hogy *el tud-e bukni*: egy teszt, ami mindig zöld, nem bizonyít semmit.
 2. **End-to-end a valódi rendszeren.** A smoke teszt a teljes stacken fut (nginx → API → Postgres, valódi
    szegedi GTFS-adattal). Ez talált olyan hibát, amit a kis tesztadat nem (lásd lent, 4. pont).

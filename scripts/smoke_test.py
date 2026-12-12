@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import UTC, datetime, timedelta
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080/api").rstrip("/")
 
@@ -80,7 +81,9 @@ def main():
         "trip_id": trip or "x",
         "route_id": route,
         "stop_id": stop,
-        "planned_arrival": "2030-01-01T08:00:00",
+        # Planned two minutes ago (UTC, timezone-aware; the API converts it to
+        # Budapest time): a valid 120 s delay in every environment.
+        "planned_arrival": (datetime.now(UTC) - timedelta(minutes=2)).isoformat(),
     }
     status, _ = call("POST", "/delays/report", report)
     check("report without login is refused (401)", status == 401)

@@ -33,8 +33,8 @@ HTTP_IN_PROGRESS = Gauge("busplus_http_requests_in_progress", "Requests being se
 DELAY_REPORTS = Counter("busplus_delay_reports_total", "Accepted delay reports.")
 REPORTED_DELAY = Histogram(
     "busplus_reported_delay_seconds",
-    "Delay values reported by users.",
-    buckets=(0, 60, 120, 300, 600, 900, 1800, 3600),
+    "Delay values reported by users (negative = early).",
+    buckets=(-600, -300, -120, -60, 0, 60, 120, 180, 300, 600, 900, 1800, 3600),
 )
 AUTH_FAILURES = Counter("busplus_auth_failures_total", "Rejected authentications.", ["reason"])
 DB_UP = Gauge("busplus_db_up", "1 if the last readiness check reached the database.")

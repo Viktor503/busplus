@@ -27,7 +27,8 @@ from sqlalchemy.orm import sessionmaker
 
 from backend.app.db.models.routes import Route
 from backend.app.db.models.trips import StopTime, Trip
-from backend.app.dependencies import settings
+from backend.app.dependencies import settings  # noqa: E402
+from scripts.delay_model import route_mean_late, sample_delay  # noqa: E402
 
 
 @dataclass
@@ -128,18 +129,17 @@ class DelayTester:
         return success_count > 0
 
     def _route_mean_delay(self, route_id: str) -> int:
-        return max(0, self.mean_delay + random.randint(-60, 60))
+        # Mean lateness per route: half to double the base (some lines are worse).
+        return int(route_mean_late(random, self.mean_delay))
 
     def _route_std_delay(self, route_id: str) -> int:
-        return max(1, self.std_delay + random.randint(-20, 20))
+        # Kept for the RouteProfile shape; an exponential's std equals its mean.
+        return self._route_mean_delay(route_id)
 
     def _generate_delays_for_route(self, route_id: str, count: int) -> list[int]:
+        # Skewed, not normal: mostly a little late, ~15% early, long late tail.
         profile = self.route_profiles[route_id]
-        delays = []
-        for _ in range(count):
-            delay = int(random.gauss(profile.mean_delay, profile.std_delay))
-            delays.append(max(0, delay))
-        return delays
+        return [sample_delay(random, profile.mean_delay) for _ in range(count)]
 
     def report_delay(self, token: str, delay_seconds: int, trip_id: str, route_id: str, stop_id: str) -> bool:
         current_time = datetime.now(UTC).replace(tzinfo=None)
@@ -279,20 +279,20 @@ class DelayTester:
         print("=" * 60)
         print(f"✅ Created {len(self.users)} users")
         print(f"✅ Reported {total_reported}/{len(self.users) * self.num_delays_per_user} delays")
-        print(f"📊 Base distribution: Normal(μ={self.mean_delay}s, σ={self.std_delay}s)")
-        print("📊 Route-specific delays use mean offset [-60, 60] and std offset [-20, 20]")
+        print(f"📊 Distribution: 15% early -Exp(60s), else +Exp(mean); base mean {self.mean_delay}s")
+        print("📊 Route-specific mean: base x U(0.5, 2.0)")
         print()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Create test users and have them report delays with normal distribution"
+        description="Create test users and have them report delays (skewed exponential model)"
     )
     parser.add_argument("--url", default="http://localhost:8000", help="Base URL of the API")
     parser.add_argument("--users", type=int, default=20, help="Number of users to create")
     parser.add_argument("--delays", type=int, default=20, help="Number of delays per user")
-    parser.add_argument("--mean", type=int, default=300, help="Base mean delay in seconds")
-    parser.add_argument("--std", type=int, default=60, help="Base standard deviation in seconds")
+    parser.add_argument("--mean", type=int, default=150, help="Base mean lateness in seconds")
+    parser.add_argument("--std", type=int, default=150, help="Unused (exponential: std = mean)")
 
     args = parser.parse_args()
 

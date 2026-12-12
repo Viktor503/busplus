@@ -111,7 +111,7 @@ flowchart LR
 |---|---|---|
 | Érdemi rendszer, indokolt architektúra | GTFS-import és menetrend-számítás, késés-aggregálás, JWT; [architecture.md](docs/architecture.md), [decisions.md](docs/decisions.md) | – |
 | Reprodukálható helyi környezet | `docker compose up` (1. pont), `uv.lock`, `.env.example`, rögzített image-verziók | CI `e2e` job tiszta runneren |
-| Automatizált tesztek, CI | `tests/` (38 teszt, 85% lefedettség), `.github/workflows/ci.yml` | [pytest.txt](docs/evidence/pytest.txt), Actions futások |
+| Automatizált tesztek, CI | `tests/` (44 teszt, 84% lefedettség), `.github/workflows/ci.yml` | [pytest.txt](docs/evidence/pytest.txt), Actions futások |
 | Legalább 3 folyamat, köztük hibaút | [user-flows.md](docs/user-flows.md) | pytest + `scripts/smoke_test.py` |
 | Artifact, scan, SBOM, titkok | GHCR + attesztáció, Trivy, gitleaks, SBOM; [security.md](docs/security.md) | [security-scan.txt](docs/evidence/security-scan.txt), `sbom` artifact, Release-csatolmányok |
 | Deklaratív telepítés, környezetek, verzióváltás, visszaállítás | `deploy/` (Kustomize base + dev/prod), rolling update, rollback 3 módon | [rollback-drill.txt](docs/evidence/rollback-drill.txt) |

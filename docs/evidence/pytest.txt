@@ -6,44 +6,50 @@ configfile: pyproject.toml
 testpaths: tests
 plugins: anyio-4.16.0, asyncio-1.5.0, cov-7.1.0
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=session, asyncio_default_test_loop_scope=session
-collecting ... collected 38 items
+collecting ... collected 44 items
 
 tests/test_admin.py::test_admin_endpoints_require_login_and_admin_role PASSED [  2%]
-tests/test_admin.py::test_admin_stop_crud PASSED                         [  5%]
-tests/test_admin.py::test_admin_route_delete_cascades_to_trips_and_reports PASSED [  7%]
-tests/test_flow_delay_report.py::test_register_login_report_and_aggregate PASSED [ 10%]
-tests/test_flow_delay_report.py::test_report_uses_server_clock_in_budapest_time PASSED [ 13%]
-tests/test_flow_delay_report.py::test_aware_timestamps_are_converted_to_budapest_local PASSED [ 15%]
-tests/test_flow_delay_report.py::test_metrics_count_delay_reports PASSED [ 18%]
-tests/test_flow_delay_report.py::test_ids_containing_a_slash_work_in_paths PASSED [ 21%]
-tests/test_flow_errors.py::test_reporting_without_login_is_refused_then_succeeds_after_login PASSED [ 23%]
-tests/test_flow_errors.py::test_tampered_token_is_refused PASSED         [ 26%]
-tests/test_flow_errors.py::test_expired_token_is_refused PASSED          [ 28%]
-tests/test_flow_errors.py::test_wrong_password_and_unknown_user PASSED   [ 31%]
-tests/test_flow_errors.py::test_duplicate_registration PASSED            [ 34%]
-tests/test_flow_errors.py::test_too_short_password_is_a_validation_error PASSED [ 36%]
-tests/test_flow_errors.py::test_unknown_references_are_404_not_500 PASSED [ 39%]
-tests/test_flow_errors.py::test_backdated_reports_can_be_disabled PASSED [ 42%]
-tests/test_flow_timetable.py::test_route_list_hides_routes_without_trips PASSED [ 44%]
-tests/test_flow_timetable.py::test_directions_labelled_by_most_common_headsign PASSED [ 47%]
-tests/test_flow_timetable.py::test_stops_in_travel_order PASSED          [ 50%]
-tests/test_flow_timetable.py::test_departures_on_a_service_day_include_after_midnight_trips PASSED [ 52%]
-tests/test_flow_timetable.py::test_no_departures_when_calendar_dates_removes_the_service PASSED [ 55%]
-tests/test_flow_timetable.py::test_stop_without_direction_is_rejected PASSED [ 57%]
-tests/test_gtfs_import.py::test_import_loads_feed_and_is_idempotent PASSED [ 60%]
-tests/test_gtfs_import.py::test_real_szeged_feed_parses PASSED           [ 63%]
-tests/test_gtfs_import.py::test_converter_handles_gtfs_types PASSED      [ 65%]
-tests/test_ops.py::test_liveness_and_readiness PASSED                    [ 68%]
-tests/test_ops.py::test_readiness_fails_when_database_is_down PASSED     [ 71%]
-tests/test_ops.py::test_request_id_is_propagated PASSED                  [ 73%]
-tests/test_ops.py::test_json_log_format PASSED                           [ 76%]
-tests/test_ops.py::test_deployed_environments_refuse_the_default_secret[dev] PASSED [ 78%]
-tests/test_ops.py::test_deployed_environments_refuse_the_default_secret[prod] PASSED [ 81%]
-tests/test_set_image_tag.py::test_sets_both_images_and_nothing_else PASSED [ 84%]
-tests/test_set_image_tag.py::test_rejects_invalid_tags[] PASSED          [ 86%]
-tests/test_set_image_tag.py::test_rejects_invalid_tags[-x] PASSED        [ 89%]
-tests/test_set_image_tag.py::test_rejects_invalid_tags[a b] PASSED       [ 92%]
-tests/test_set_image_tag.py::test_rejects_invalid_tags[1.0;rm -rf /] PASSED [ 94%]
+tests/test_admin.py::test_admin_stop_crud PASSED                         [  4%]
+tests/test_admin.py::test_admin_route_delete_cascades_to_trips_and_reports PASSED [  6%]
+tests/test_delay_model.py::test_shape_of_the_distribution PASSED         [  9%]
+tests/test_delay_model.py::test_generated_values_are_always_accepted_by_the_api PASSED [ 11%]
+tests/test_delay_model.py::test_routes_differ PASSED                     [ 13%]
+tests/test_flow_delay_report.py::test_register_login_report_and_aggregate PASSED [ 15%]
+tests/test_flow_delay_report.py::test_report_uses_server_clock_in_budapest_time PASSED [ 18%]
+tests/test_flow_delay_report.py::test_aware_timestamps_are_converted_to_budapest_local PASSED [ 20%]
+tests/test_flow_delay_report.py::test_metrics_count_delay_reports PASSED [ 22%]
+tests/test_flow_delay_report.py::test_ids_containing_a_slash_work_in_paths PASSED [ 25%]
+tests/test_flow_delay_report.py::test_early_arrival_is_a_negative_delay PASSED [ 27%]
+tests/test_flow_delay_report.py::test_early_report_through_the_live_endpoint PASSED [ 29%]
+tests/test_flow_delay_report.py::test_reports_far_from_the_planned_time_are_refused PASSED [ 31%]
+tests/test_flow_errors.py::test_reporting_without_login_is_refused_then_succeeds_after_login PASSED [ 34%]
+tests/test_flow_errors.py::test_tampered_token_is_refused PASSED         [ 36%]
+tests/test_flow_errors.py::test_expired_token_is_refused PASSED          [ 38%]
+tests/test_flow_errors.py::test_wrong_password_and_unknown_user PASSED   [ 40%]
+tests/test_flow_errors.py::test_duplicate_registration PASSED            [ 43%]
+tests/test_flow_errors.py::test_too_short_password_is_a_validation_error_without_echoing_it PASSED [ 45%]
+tests/test_flow_errors.py::test_unknown_references_are_404_not_500 PASSED [ 47%]
+tests/test_flow_errors.py::test_backdated_reports_can_be_disabled PASSED [ 50%]
+tests/test_flow_timetable.py::test_route_list_hides_routes_without_trips PASSED [ 52%]
+tests/test_flow_timetable.py::test_directions_labelled_by_most_common_headsign PASSED [ 54%]
+tests/test_flow_timetable.py::test_stops_in_travel_order PASSED          [ 56%]
+tests/test_flow_timetable.py::test_departures_on_a_service_day_include_after_midnight_trips PASSED [ 59%]
+tests/test_flow_timetable.py::test_no_departures_when_calendar_dates_removes_the_service PASSED [ 61%]
+tests/test_flow_timetable.py::test_stop_without_direction_is_rejected PASSED [ 63%]
+tests/test_gtfs_import.py::test_import_loads_feed_and_is_idempotent PASSED [ 65%]
+tests/test_gtfs_import.py::test_real_szeged_feed_parses PASSED           [ 68%]
+tests/test_gtfs_import.py::test_converter_handles_gtfs_types PASSED      [ 70%]
+tests/test_ops.py::test_liveness_and_readiness PASSED                    [ 72%]
+tests/test_ops.py::test_readiness_fails_when_database_is_down PASSED     [ 75%]
+tests/test_ops.py::test_request_id_is_propagated PASSED                  [ 77%]
+tests/test_ops.py::test_json_log_format PASSED                           [ 79%]
+tests/test_ops.py::test_deployed_environments_refuse_the_default_secret[dev] PASSED [ 81%]
+tests/test_ops.py::test_deployed_environments_refuse_the_default_secret[prod] PASSED [ 84%]
+tests/test_set_image_tag.py::test_sets_both_images_and_nothing_else PASSED [ 86%]
+tests/test_set_image_tag.py::test_rejects_invalid_tags[] PASSED          [ 88%]
+tests/test_set_image_tag.py::test_rejects_invalid_tags[-x] PASSED        [ 90%]
+tests/test_set_image_tag.py::test_rejects_invalid_tags[a b] PASSED       [ 93%]
+tests/test_set_image_tag.py::test_rejects_invalid_tags[1.0;rm -rf /] PASSED [ 95%]
 tests/test_set_image_tag.py::test_rejects_invalid_tags[tag4] PASSED      [ 97%]
 tests/test_set_image_tag.py::test_rejects_unknown_environment PASSED     [100%]
 
@@ -70,15 +76,15 @@ backend\app\db\models\trips.py               41      0   100%
 backend\app\db\models\user.py                 8      0   100%
 backend\app\db\session.py                    12      1    92%
 backend\app\dependencies.py                  45      1    98%
-backend\app\main.py                          43      0   100%
+backend\app\main.py                          48      0   100%
 backend\app\observability.py                 57      2    96%
 backend\app\routers\__init__.py               0      0   100%
 backend\app\routers\admin.py                187     83    56%
 backend\app\routers\bus_management.py        60     22    63%
-backend\app\routers\late.py                 100     21    79%
+backend\app\routers\late.py                 107     26    76%
 backend\app\routers\users.py                 55     11    80%
 backend\scripts\__init__.py                   0      0   100%
 backend\scripts\zip_to_db.py                 78      6    92%
 -------------------------------------------------------------
-TOTAL                                       964    147    85%
-============================= 38 passed in 3.32s ==============================
+TOTAL                                       976    152    84%
+============================= 44 passed in 3.64s ==============================

@@ -5,7 +5,7 @@ bármelyik megismételhető.
 
 | Fájl | Mit bizonyít | Hogyan készült |
 |---|---|---|
-| [pytest.txt](pytest.txt) | 38 teszt zöld, 85% lefedettség, valódi PostgreSQL-lel | `uv run pytest -v --cov` |
+| [pytest.txt](pytest.txt) | 44 teszt zöld, 84% lefedettség, valódi PostgreSQL-lel | `uv run pytest -v --cov` |
 | [security-scan.txt](security-scan.txt) | gitleaks (history): 0; Trivy: 0 javítható HIGH/CRITICAL (uv.lock, mindkét image), 0 HIGH misconfig; kubeconform: minden manifest érvényes; actionlint: tiszta | ugyanazok az eszközök és verziók, mint a CI-ban |
 | [rollback-drill.txt](rollback-drill.txt) | egy induláskor összeomló release prodba kerül: a rollout megáll, a régi podok kiszolgálnak, `rollout undo` → **0 hibás kérés 13 371-ből** | `scripts/drills/rollback-drill.sh` (kind, busplus-prod) |
 | [backup-restore-drill.txt](backup-restore-drill.txt) | adatvesztés (users + lates törölve) → visszaállítás a legutóbbi mentésből, a sorszámok egyeznek, RTO ≈ 16 s | `scripts/drills/backup-restore-drill.sh` (kind, busplus-dev) |

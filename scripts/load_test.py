@@ -2,7 +2,9 @@
 
     python scripts/load_test.py http://127.0.0.1:8080/api --seconds 120 --workers 4
 
-Mimics real users: browse the timetable, sometimes log in and report a delay.
+Mimics real users: browse the timetable, sometimes report an arrival with a
+delay from scripts/delay_model.py (skewed: mostly a little late, a few early,
+a long late tail).
 Prints per-second failures and a final success ratio, so it doubles as the
 availability probe during rollouts, pod kills and restores (docs/evidence).
 """
@@ -16,6 +18,9 @@ import urllib.error
 import urllib.request
 import uuid
 from collections import Counter
+from datetime import UTC, datetime, timedelta
+
+from delay_model import route_mean_late, sample_delay  # scripts/ is on sys.path when run directly
 
 
 def request(base, method, path, body=None, token=None, timeout=5):
@@ -46,6 +51,8 @@ def main():
     if status != 200:
         raise SystemExit(f"API not reachable: {status}")
     route_ids = [r["route_id"] for r in routes]
+    rng = random.Random()
+    route_late = {r: route_mean_late(rng) for r in route_ids}  # some lines are worse
 
     stats: Counter = Counter()
     per_second: Counter = Counter()
@@ -83,23 +90,24 @@ def main():
             s, _ = request(base, "GET", f"/delays/stop/{stop}?route_ids={route}")
             record(s)
             if deps and token and random.random() < args.report_ratio:
+                # "The bus arrives now" with a delay drawn from the realistic
+                # model, so planned = now - delay. Works in prod too (/report).
                 dep = random.choice(deps)
-                today = time.strftime("%Y-%m-%d")
-                hh, mm, ss = dep["departure_time"].split(":")
-                if int(hh) < 24:
-                    s, _ = request(
-                        base,
-                        "POST",
-                        "/delays/report",
-                        {
-                            "trip_id": dep["trip_id"],
-                            "route_id": route,
-                            "stop_id": stop,
-                            "planned_arrival": f"{today}T{hh}:{mm}:{ss}",
-                        },
-                        token=token,
-                    )
-                    record(s)
+                delay = sample_delay(rng, route_late[route])
+                planned = datetime.now(UTC) - timedelta(seconds=delay)
+                s, _ = request(
+                    base,
+                    "POST",
+                    "/delays/report",
+                    {
+                        "trip_id": dep["trip_id"],
+                        "route_id": route,
+                        "stop_id": stop,
+                        "planned_arrival": planned.isoformat(),
+                    },
+                    token=token,
+                )
+                record(s)
             time.sleep(random.uniform(0.05, 0.2))
 
     threads = [threading.Thread(target=worker, daemon=True) for _ in range(args.workers)]

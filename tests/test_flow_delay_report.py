@@ -106,3 +106,45 @@ async def test_ids_containing_a_slash_work_in_paths(client):
     r = await client.get("/delays/aggregate/trip/24/0")
     assert r.status_code == 200
     assert r.json()["key"] == "24/0" and r.json()["count"] == 0
+
+
+async def test_early_arrival_is_a_negative_delay(client, user_token):
+    """The bus came 3 minutes before the timetable: delay -180 s."""
+    r = await client.post(
+        "/delays/report-with-time",
+        json={
+            "trip_id": "T1",
+            "route_id": "R1",
+            "stop_id": "S2",
+            "planned_arrival": "2030-01-02T08:05:00",
+            "current_time": "2030-01-02T08:02:00",
+        },
+        headers=auth(user_token),
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["delay_seconds"] == -180
+
+
+async def test_early_report_through_the_live_endpoint(client, user_token):
+    from backend.app.routers.late import now_feed_local
+
+    planned = (now_feed_local() + timedelta(minutes=4)).replace(microsecond=0)
+    r = await client.post(
+        "/delays/report",
+        json={"trip_id": "T3", "route_id": "R1", "stop_id": "S2", "planned_arrival": planned.isoformat()},
+        headers=auth(user_token),
+    )
+    assert r.status_code == 201, r.text
+    assert -250 < r.json()["delay_seconds"] < -230
+
+
+async def test_reports_far_from_the_planned_time_are_refused(client, user_token):
+    base = {"trip_id": "T1", "route_id": "R1", "stop_id": "S2", "planned_arrival": "2030-01-02T08:05:00"}
+    too_early = {**base, "current_time": "2030-01-02T07:49:00"}  # 16 min early
+    too_late = {**base, "current_time": "2030-01-02T11:06:00"}  # 3 h 1 min late
+    for body in (too_early, too_late):
+        r = await client.post("/delays/report-with-time", json=body, headers=auth(user_token))
+        assert r.status_code == 422, r.text
+    edge = {**base, "current_time": "2030-01-02T07:50:00"}  # exactly 15 min early: allowed
+    r = await client.post("/delays/report-with-time", json=edge, headers=auth(user_token))
+    assert r.status_code == 201 and r.json()["delay_seconds"] == -900
