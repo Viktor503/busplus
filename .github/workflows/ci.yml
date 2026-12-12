@@ -5,7 +5,8 @@ name: CI
 
 on:
   push:
-    branches-ignore: [main]
+    # main runs CI through release.yml; Dependabot branches through their PR.
+    branches-ignore: [main, "dependabot/**"]
   pull_request:
   workflow_call:
 
@@ -170,10 +171,17 @@ jobs:
       - run: docker compose up -d --build db seed api web prometheus
       - run: python3 scripts/smoke_test.py http://127.0.0.1:8080/api
       - name: SLO rules evaluate on real traffic
+        # Needs two scrapes (15 s) and a rule evaluation (30 s) after the
+        # smoke traffic; poll instead of a fixed sleep, which was flaky.
         run: |
-          sleep 45
-          curl -s 'http://127.0.0.1:9090/api/v1/query?query=busplus:requests:rate5m' | tee prom.json
-          python3 -c "import json; r=json.load(open('prom.json'))['data']['result']; assert r, 'no SLI data'"
+          for _ in $(seq 1 24); do
+            curl -s 'http://127.0.0.1:9090/api/v1/query?query=busplus:requests:rate5m' > prom.json
+            if python3 -c "import json,sys; sys.exit(0 if json.load(open('prom.json'))['data']['result'] else 1)"; then
+              cat prom.json; exit 0
+            fi
+            sleep 5
+          done
+          cat prom.json; echo "no SLI data after 120 s"; exit 1
       - name: Logs on failure
         if: failure()
         run: docker compose logs --no-color
