@@ -350,6 +350,7 @@ function minuteToken(dep, today, delay) {
 }
 
 const MAX_EARLY_MINUTES = 15;
+const MAX_LATE_MINUTES = 20; // same limits as the API
 
 async function reportDelay(dep, today) {
   if (!currentUser) return openAuth();
@@ -359,6 +360,10 @@ async function reportDelay(dep, today) {
   // planned time; the API enforces the same 15 minute limit.
   if (plannedSecs - now.seconds > MAX_EARLY_MINUTES * 60) {
     alert(`Ez az indulás (${dep.departure_time.slice(0, 5)}) még több mint ${MAX_EARLY_MINUTES} perc múlva esedékes.`);
+    return;
+  }
+  if (now.seconds - plannedSecs > MAX_LATE_MINUTES * 60) {
+    alert(`Ez az indulás (${dep.departure_time.slice(0, 5)}) több mint ${MAX_LATE_MINUTES} perce volt esedékes, ehhez már nem jelezhető érkezés.`);
     return;
   }
   const late = Math.round((now.seconds - plannedSecs) / 60);

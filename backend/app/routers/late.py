@@ -24,9 +24,10 @@ FEED_TZ = ZoneInfo("Europe/Budapest")
 
 # A bus may arrive early, so a negative delay is valid (-180 = 3 minutes
 # early). Outside this window the report is almost certainly for the wrong
-# departure (e.g. tomorrow's, or one from hours ago) and is refused.
+# departure (e.g. a later one, or one that already left long ago) and is
+# refused. A city bus more than 20 minutes late is rare enough to distrust.
 MAX_EARLY_SECONDS = 15 * 60
-MAX_LATE_SECONDS = 3 * 60 * 60
+MAX_LATE_SECONDS = 20 * 60
 
 
 def to_feed_local(dt: datetime) -> datetime:
@@ -98,7 +99,7 @@ async def _store_report(session: AsyncSession, email: str, data: DelayReport, no
     if delay_seconds > MAX_LATE_SECONDS:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"Departure was more than {MAX_LATE_SECONDS // 3600} hours ago",
+            detail=f"Departure was more than {MAX_LATE_SECONDS // 60} minutes ago",
         )
     report = Late(
         trip_id=trip.trip_id,

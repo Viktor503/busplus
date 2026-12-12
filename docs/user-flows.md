@@ -48,7 +48,7 @@ Smoke: `register`, `login`, `report a delay`, `report counted in aggregate`.
 | Nem létező járat/vonal/megálló | 404 (korábban 500 volt!) | javítja | `test_unknown_references_are_404_not_500` |
 | Ütköző adat (admin: létező ID) | 409 | – | `test_admin_stop_crud` |
 | Visszadátumozott jelzés prodban | 403 | – | `test_backdated_reports_can_be_disabled` |
-| Jelzés >15 perccel indulás előtt vagy >3 órával utána (rossz indulásra kattintott) | 422 | másik indulást választ | `test_reports_far_from_the_planned_time_are_refused` |
+| Jelzés >15 perccel indulás előtt vagy >20 perccel utána (rossz indulásra kattintott) | 422 | másik indulást választ | `test_reports_far_from_the_planned_time_are_refused` |
 
 Smoke: `report without login is refused (401)`, `wrong password is refused (401)`, `unknown trip is a 404, not a 500`.
 

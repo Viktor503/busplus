@@ -37,7 +37,7 @@ Soronként egy JSON-objektum stdout-ra (`LOG_JSON=true`):
 
 A terheléses és tesztadatok késései nem egyenletes vagy normális eloszlásúak, hanem a valósághoz
 hasonlóan ferdék (`scripts/delay_model.py`): ~15% korai érkezés (−Exp, átlag 60 s, legfeljebb 5 perc), a
-többi +Exp eloszlású, vonalanként eltérő átlaggal (75–300 s), 30 percnél levágott hosszú farokkal. Mért
+többi +Exp eloszlású, vonalanként eltérő átlaggal (75–300 s), 20 percnél levágott hosszú farokkal (a határ fölötti értéket újrahúzza, nem vágja). Mért
 eredmény 312 jelzésen: 14,4% korai, medián 85 s, átlagos késés 191 s, p90 441 s, maximum 21 perc.
 
 ## Dashboard
