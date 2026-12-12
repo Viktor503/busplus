@@ -3,7 +3,11 @@ kind: PersistentVolumeClaim
 metadata:
   name: busplus-backups
   annotations:
-    argocd.argoproj.io/sync-wave: "-2"
+    # Same wave as the pre-deploy backup Job that first mounts it: with a
+    # WaitForFirstConsumer storage class (kind's local-path) the claim stays
+    # Pending until a pod uses it, so Argo CD would wait on it forever if it
+    # were in an earlier wave than its first consumer.
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   accessModes: ["ReadWriteOnce"]
   resources:
