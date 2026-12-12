@@ -16,6 +16,12 @@ resources:
   - backup.yaml
   - networkpolicy.yaml
 
+# Config is created before everything else (wave -3): the wave -1 pre-deploy
+# backup Job and the wave 0 seed Job already mount it.
+generatorOptions:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+
 configMapGenerator:
   - name: busplus-config
     literals:
