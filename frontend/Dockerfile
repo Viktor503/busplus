@@ -1,6 +1,6 @@
 # Static frontend served by nginx, which also proxies /api/* to the API.
 # Same origin for page and API: no CORS and no API URL baked into the JS.
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 ARG APP_VERSION=dev
 LABEL org.opencontainers.image.source="https://github.com/Viktor503/busplus" \
       org.opencontainers.image.title="busplus-web" \
