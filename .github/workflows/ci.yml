@@ -26,7 +26,7 @@ jobs:
     name: Lint and generated files
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.11.25"
@@ -54,7 +54,7 @@ jobs:
     env:
       TEST_DB_URL: postgresql+asyncpg://busplus:busplus@localhost:5432/busplus_test
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.11.25"
@@ -71,7 +71,7 @@ jobs:
           s = ET.parse("test-results.xml").getroot().find("testsuite")
           print(f"### Tests: {s.get('tests')} run, {s.get('failures')} failed, {s.get('errors')} errors, {s.get('skipped')} skipped")
           EOF
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-results
@@ -83,7 +83,7 @@ jobs:
     name: Secret scan (gitleaks, full history)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - run: docker run --rm -v "$PWD:/repo" -w /repo "$GITLEAKS_IMAGE" git --redact --verbose .
@@ -95,7 +95,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Render and validate every overlay
         run: |
           curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
@@ -128,7 +128,7 @@ jobs:
     name: Build images, scan, SBOM
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Build
         run: |
           docker build -t busplus-api:ci --build-arg APP_VERSION="ci-${GITHUB_SHA::7}" .
@@ -149,7 +149,7 @@ jobs:
               --format spdx-json --output "/out/$img.spdx.json" "$img:ci"
           done
           ls -l sbom
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom
           path: sbom/
@@ -159,7 +159,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [test]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Throwaway .env with random values
         run: |
           {
